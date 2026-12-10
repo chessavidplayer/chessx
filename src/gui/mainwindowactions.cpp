@@ -1751,6 +1751,18 @@ void MainWindow::updateWindowTitleFlipped(bool wasFlipped, bool m_flipped){
   setWindowTitle(TitleFormatted.arg(databaseName()));
 }
 
+// ====================================================
+// Custom Clipboard Storage for Variation Copy/Paste
+// ====================================================
+// Note: CopiedMove struct is removed as GameX natively preserves the tree structure.
+
+static GameX           g_sharedVariationClipboard;
+static QString           g_sharedTextClipboard;
+
+
+// ====================================================
+// Main Modification Handler
+// ====================================================
 void MainWindow::slotGameModify(const EditAction& action)
 {
     if((action.type() != EditAction::CopyHtml) &&
@@ -1759,60 +1771,74 @@ void MainWindow::slotGameModify(const EditAction& action)
     {
         game().moveToId(action.move());
     }
+    
     switch(action.type())
     {
     case EditAction::RemoveNextMoves:
         truncateVariation();
         break;
+        
     case EditAction::RemovePreviousMoves:
         truncateVariation(GameX::BeforeMove);
         break;
+        
     case EditAction::RemoveVariation:
     {
         game().removeVariation(game().variationNumber());
         break;
     }
+    
     case EditAction::PromoteVariation:
     {
         game().promoteVariation(action.move());
         break;
     }
+    
     case EditAction::EnumerateVariations1:
     {
         game().enumerateVariations(action.move(), 'A');
         break;
     }
+    
     case EditAction::EnumerateVariations2:
     {
         game().enumerateVariations(action.move(), 'a');
         break;
     }
+    
     case EditAction::VariationUp:
     {
         game().moveVariationUp(action.move());
         break;
     }
+    
     case EditAction::VariationDown:
     {
         game().moveVariationDown(action.move());
         break;
     }
+    
     case EditAction::EditPrecomment:
         gameEditComment(Output::Precomment);
         break;
+        
     case EditAction::EditGameComment:
         game().moveToId(0);
         gameEditComment(Output::Comment);
         break;
+        
     case EditAction::EditComment:
         gameEditComment(Output::Comment);
         break;
+        
     case EditAction::AddNag:
         game().addNag(Nag(action.data().toInt()), action.move());
         break;
+        
     case EditAction::ClearNags:
         game().clearNags(action.move());
         break;
+        
     case EditAction::AddNullMove:
         if (game().atLineEnd())
         {
@@ -1823,25 +1849,95 @@ void MainWindow::slotGameModify(const EditAction& action)
             game().addVariation(game().board().nullMove());
         }
         break;
+        
     case EditAction::CopyHtml:
         QApplication::clipboard()->setText(m_gameView->getHtml());
         break;
+        
     case EditAction::CopyText:
         QApplication::clipboard()->setText(m_gameView->getText());
         break;
+        
     case EditAction::CopyTextSelection:
         QApplication::clipboard()->setText(m_gameView->getTextSelection());
         break;
+        
     case EditAction::Uncomment:
         slotGameUncomment();
         break;
+        
     case EditAction::RemoveVariations:
         slotGameRemoveVariations();
         break;
-    default:
+
+    case EditAction::CopyVariation:
+    {
+        g_sharedTextClipboard.clear();
+
+        // 1. Snapshot the complete game tree and current cursor position natively
+        g_sharedVariationClipboard = game();
+
+        // 2. Build standard text representation for external OS clipboard tools
+        GameX textSandbox = g_sharedVariationClipboard;
+        int safetyCounter = 0;
+        while (true)
+        {
+            MoveId curId = textSandbox.currentMove();
+            QString annotations;
+            NagSet nagSet;
+            QString moveSan = textSandbox.moveToSan(GameX::FullDetail, GameX::NextMove, textSandbox.parentMove(), &annotations, &nagSet);
+            
+            QString preComment = textSandbox.annotation(curId, GameX::BeforeMove);
+            if (!preComment.isEmpty()) {
+                g_sharedTextClipboard += "{" + preComment + "} ";
+            }
+            
+            g_sharedTextClipboard += moveSan + " ";
+            
+            if (!annotations.isEmpty()) {
+                g_sharedTextClipboard += "{" + annotations + "} ";
+            }
+
+            if (textSandbox.atLineEnd()) break;
+            textSandbox.forward(1);
+            
+            if (++safetyCounter > 500) break;
+        }
+
+        QApplication::clipboard()->setText(g_sharedTextClipboard.trimmed());
         break;
     }
-}
+
+    case EditAction::PasteVariation:
+    {
+        if (g_sharedVariationClipboard.currentMove() != NO_MOVE)
+        {
+            GameX clipboardTree = g_sharedVariationClipboard;
+
+            if (game().atLineEnd())
+            {
+                game().mergeAsMainline(clipboardTree);
+            }
+            else
+            {
+                game().mergeAsVariation(clipboardTree);
+            }
+            
+            // 3. Force full refresh of the game tree
+            UpdateBoardInformation();
+            UpdateGameTitle();
+            
+            if (m_gameView) {
+                // Use the same logic found in UpdateGameText() to reload the tree properly
+                m_gameView->reload(game(), m_training->isChecked() || m_training2->isChecked());
+            }
+            
+            emit signalGameModified(true);
+        }
+        break;
+        }
+    } // Closes the switch(action.type()) statement
+} // Closes the void MainWindow::slotGameModify function
 
 void MainWindow::slotMergeActiveGameList(QList<GameId> gameIndexList)
 {
