@@ -49,6 +49,9 @@ public:
     quint64 nodes() const;
     /** Set nodes spent on analysis. */
     void setNodes(quint64 nodes);
+	/** Nodes Per Second tracking. */
+    quint64 nps() const;
+    void setNps(quint64 nps);
     /** Main variation. */
     Move::List variation() const;
     /** Set main variation. */
@@ -92,6 +95,7 @@ private:
     bool m_endOfGame;
     bool m_bookMove;
     quint64 m_nodes;
+	quint64 m_nps;
     Move::List m_variation;
     int m_elapsedTimeMS;
     Move m_tb;
