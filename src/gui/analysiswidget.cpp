@@ -1,5 +1,5 @@
 /***************************************************************************
- * (C) 2008-2010 Michal Rudolf <mrudolf@kdewebdev.org>                   *
+ * (C) 2008-2010 Michal Rudolf <mrudolf@kdewebdev.org>                    *
  ***************************************************************************/
 
 #include "QtWidgets/qmenu.h"
@@ -543,9 +543,22 @@ void AnalysisWidget::updateAnalysis()
                 QString scoreStr = (a.score() > 0 ? "+" : "") + QString::number(scoreVal, 'f', 2);
                 if (a.isMate()) scoreStr = "#" + QString::number(a.score());
 
+                // Calculate current NPS with a runtime fallback
+                quint64 currentNps = a.nps();
+                if (currentNps == 0 && a.time() > 0)
+                {
+                    currentNps = (a.nodes() * 1000) / a.time();
+                }
+
+                // Gather clean, localized numbers (adds thousands commas/dots automatically)
+                QString nodesStr = QLocale::system().toString(a.nodes());
+                QString knpsStr = QLocale::system().toString(currentNps / 1000);
+
                 QString s = QString("<a href=\"first:%1\" title=\"%2\">[+]</a> ").arg(lineIdx).arg(tr("Add first move"));
-                s += QString("<a href=\"all:%1\" style=\"text-decoration:none; color:black;\"><b>%2</b> (%3)</a> ")
-                     .arg(lineIdx).arg(scoreStr).arg(a.depth());
+                
+                // INJECTED METRICS: Appended nodes and speed formatting inside the visual layout header
+                s += QString("<a href=\"all:%1\" style=\"text-decoration:none; color:black;\"><b>%2</b> (%3, %4 nodes, %5 kN/s)</a> ")
+                     .arg(lineIdx).arg(scoreStr).arg(a.depth()).arg(nodesStr).arg(knpsStr);
                 
                 BoardX tempBoard = m_board;
                 for(int i = 0; i < moves.count(); ++i) 
