@@ -176,6 +176,9 @@ void ChessBrowser::setupMenu()
     m_gameMenu->addAction((m_VariationDown = createAction(tr("Move variation down"), EditAction::VariationDown)));
     m_gameMenu->addSeparator();
     m_gameMenu->addAction((m_removeVariation = createAction(tr("Remove variation"), EditAction::RemoveVariation)));
+	// FIX: Add copy variation and paste variation right-click actions here!
+    m_gameMenu->addAction((m_copyVariation = createAction(tr("Copy Variation"), EditAction::CopyVariation)));
+    m_gameMenu->addAction((m_pasteVariation = createAction(tr("Paste Variation"), EditAction::PasteVariation)));
     m_gameMenu->addAction((m_removePrevious = createAction(tr("Remove previous moves"), EditAction::RemovePreviousMoves)));
     m_gameMenu->addAction((m_removeNext = createAction(tr("Remove next moves"), EditAction::RemoveNextMoves)));
     m_gameMenu->addSeparator();
@@ -248,6 +251,9 @@ void ChessBrowser::slotContextMenu(const QPoint& pos)
         m_enumerateVariations2->setVisible(isVariation);
         m_promoteVariation->setVisible(isVariation);
         m_removeVariation->setVisible(isVariation);
+		// FIX: Set to true so they are universally available on every move node
+        m_copyVariation->setVisible(true);
+        m_pasteVariation->setVisible(true);
         m_VariationUp->setVisible(isVariation && game->cursor().canMoveVariationUp(m_currentMove));
         m_VariationDown->setVisible(isVariation && game->cursor().canMoveVariationDown(m_currentMove));
         m_removeNext->setVisible(!atLineEnd);
