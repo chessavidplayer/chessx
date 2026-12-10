@@ -375,6 +375,16 @@ void UCIEngine::parseAnalysis(const QString& message)
             }
         }
 
+        if(name == "nps")
+        {
+            analysis.setNps(info.section(' ', section + 1, section + 1, QString::SectionSkipEmpty).toLongLong(&ok));
+            section += 2;
+            if(ok)
+            {
+                continue;
+            }
+        }
+
         if(name == "depth")
         {
             analysis.setDepth(info.section(' ', section + 1, section + 1, QString::SectionSkipEmpty).toInt(&ok));
