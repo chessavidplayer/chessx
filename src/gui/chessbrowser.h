@@ -88,6 +88,8 @@ private:
     QAction* m_VariationDown;
     QAction* m_removePrevious;
     QAction* m_removeNext;
+	QAction* m_copyVariation;
+    QAction* m_pasteVariation;
     QAction* m_addNullMove;
     QAction* m_addNullMove2;
     QAction* m_removeNags;
