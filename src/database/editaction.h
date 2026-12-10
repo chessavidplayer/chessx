@@ -17,7 +17,7 @@
 class EditAction
 {
 public:
-    enum Type {None, RemovePreviousMoves, RemoveNextMoves, RemoveVariation, PromoteVariation,
+    enum Type {None, RemovePreviousMoves, RemoveNextMoves, RemoveVariation, PromoteVariation, CopyVariation, PasteVariation,
                EnumerateVariations1, EnumerateVariations2, VariationUp, VariationDown,
                EditGameComment, EditPrecomment, EditComment, AddNag, ClearNags, AddNullMove, CopyHtml, CopyText,
                Uncomment, RemoveVariations, CopyTextSelection
