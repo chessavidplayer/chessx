@@ -1,10 +1,10 @@
 /***************************************************************************
- *   (C) 2010 Michal Rudolf <mrudolf@kdewebdev.org>                        *
- *                                                                         *
- *   This program is free software; you can redistribute it and/or modify  *
- *   it under the terms of the GNU General Public License as published by  *
- *   the Free Software Foundation; either version 2 of the License, or     *
- *   (at your option) any later version.                                   *
+ * (C) 2010 Michal Rudolf <mrudolf@kdewebdev.org>                        *
+ * *
+ * This program is free software; you can redistribute it and/or modify  *
+ * it under the terms of the GNU General Public License as published by  *
+ * the Free Software Foundation; either version 2 of the License, or     *
+ * (at your option) any later version.                                   *
  ***************************************************************************/
 
 #include "analysis.h"
@@ -25,6 +25,7 @@ void Analysis::clear()
     m_mateIn = 99999;
     m_score = m_msec = m_depth = 0;
     m_nodes = 0;
+    m_nps = 0;
     m_numpv = 1;
     m_elapsedTimeMS = 0;
     m_bestMove = false;
@@ -94,6 +95,16 @@ quint64 Analysis::nodes() const
 void Analysis::setNodes(quint64 nodes)
 {
     m_nodes = nodes;
+}
+
+quint64 Analysis::nps() const
+{
+    return m_nps;
+}
+
+void Analysis::setNps(quint64 nps)
+{
+    m_nps = nps;
 }
 
 Move::List Analysis::variation() const
@@ -280,7 +291,19 @@ QString Analysis::toString(const BoardX& board, bool hideLines) const
         QTime t(0, 0, 0, 0);
         t = t.addMSecs(time());
         QString elapsed = t.toString("h:mm:ss");
-        out += tr(" (depth %1, %2)").arg(depth()).arg(elapsed);
+
+        // Dynamic fallback to calculate NPS if engine value isn't parsed yet
+        quint64 currentNps = m_nps;
+        if (currentNps == 0 && time() > 0)
+        {
+            currentNps = (m_nodes * 1000) / time();
+        }
+
+        // Generate nicely formatted localized string output numbers
+        QString nodesStr = QLocale::system().toString(nodes());
+        QString knpsStr = QLocale::system().toString(currentNps / 1000);
+
+        out += tr(" (depth %1, %2, %3 nodes, %4 kN/s)").arg(depth()).arg(elapsed).arg(nodesStr).arg(knpsStr);
     }
     else
     {
