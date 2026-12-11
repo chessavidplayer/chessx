@@ -44,19 +44,14 @@ jobs:
       - name: Configure and Build ChessX
         shell: cmd
         run: |
-          if not exist C:\i18n mkdir C:\i18n
-          if not exist src\generated mkdir src\generated
-          if not exist obj_rel mkdir obj_rel
-          if not exist release mkdir release
-          dir src\dialogs
-          qmake chessx.pro CONFIG+=release
-          nmake -f Makefile.Release release\chessx.exe
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="C:\Qt\6.8.1\msvc2022_64"
+          cmake --build build --config Release
 
       - name: Package Artifact
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          Copy-Item release\chessx.exe dist\
+          Copy-Item build\chessx.exe dist\
           Copy-Item dep\duckdb\duckdb.dll dist\
           Copy-Item dep\duckdb\aixchess.duckdb_extension dist\
           windeployqt --release dist\chessx.exe
