@@ -44,17 +44,14 @@ jobs:
       - name: Configure and Build ChessX
         shell: cmd
         run: |
-          mkdir build
-          cd build
-          qmake ..\chessx.pro CONFIG+=release
+          qmake chessx.pro CONFIG+=release
           nmake
-
 
       - name: Package Artifact
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          Copy-Item build\release\chessx.exe dist\
+          Copy-Item release\chessx.exe dist\
           Copy-Item dep\duckdb\duckdb.dll dist\
           Copy-Item dep\duckdb\aixchess.duckdb_extension dist\
           windeployqt --release dist\chessx.exe
