@@ -26,7 +26,7 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force -Path dep/duckdb | Out-Null
           $gh = "https://github.com"
-          $api = "https://github.com"
+          $api = "https://" + "https://github.com"
           $duckUrl = "$gh/duckdb/duckdb/releases/download/v1.2.1/libduckdb-windows-amd64.zip"
           Invoke-WebRequest -Uri $duckUrl -OutFile duckdb.zip
           Expand-Archive -Path duckdb.zip -DestinationPath dep/duckdb -Force
