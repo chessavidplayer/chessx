@@ -145,6 +145,8 @@ add_library(database STATIC
   database/datesearch.h
   database/downloadmanager.cpp
   database/downloadmanager.h
+  database/duckdbdatabase.cpp
+  database/duckdbdatabase.h
   database/duplicatesearch.cpp
   database/duplicatesearch.h
   database/ecoinfo.cpp
@@ -235,6 +237,7 @@ add_library(database STATIC
 target_include_directories(database
   PUBLIC
     database
+    ${CMAKE_SOURCE_DIR}/dep/duckdb
   PRIVATE
     gui
 )
@@ -248,6 +251,7 @@ target_link_libraries(database
     Qt5::Core
     Qt5::Gui
     Qt5::Network
+    ${CMAKE_SOURCE_DIR}/dep/duckdb/duckdb.lib
 )
 
 if (ENABLE_SCID_SUPPORT)
