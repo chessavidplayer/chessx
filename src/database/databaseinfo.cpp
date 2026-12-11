@@ -13,6 +13,7 @@
 #include "arenabook.h"
 #include "ctgdatabase.h"
 #include "databaseinfo.h"
+#include "duckdbdatabase.h"
 #include "ficsdatabase.h"
 #include "filter.h"
 #include "gamex.h"
@@ -70,6 +71,10 @@ DatabaseInfo::DatabaseInfo(QUndoGroup* undoGroup, const QString& fname): m_filte
         m_database = new ScidDatabase();
     }
 #endif
+    else if (QFileInfo(fname).suffix().toLower() == "duckdb")
+    {
+        m_database = new DuckDbDatabase;
+    }
     else if (IsPolyglotBook())
     {
         m_database = new PolyglotDatabase;
@@ -511,6 +516,7 @@ bool DatabaseInfo::IsBook() const
             (suffix == "si4") ||
             (suffix == "bin") ||
             (suffix == "abk") ||
+            (suffix == "duckdb") ||
             (suffix == "ctg"));
 }
 
