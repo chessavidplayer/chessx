@@ -178,6 +178,7 @@ HEADERS += src/database/board.h \
   src/database/databaseinfo.h \
   src/database/datesearch.h \
   src/database/downloadmanager.h \
+  src/database/duckdbdatabase.h \
   src/database/duplicatesearch.h \
   src/database/ecoinfo.h \
   src/database/ecopositions.h \
@@ -364,6 +365,7 @@ SOURCES += \
   src/database/databaseinfo.cpp \
   src/database/datesearch.cpp \
   src/database/downloadmanager.cpp \
+  src/database/duckdbdatabase.cpp \
   src/database/duplicatesearch.cpp \
   src/database/ecoinfo.cpp \
   src/database/ecopositions.cpp \
