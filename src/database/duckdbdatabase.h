@@ -16,7 +16,7 @@ public:
 
     bool open(const QString& filename, bool utf8) override;
     bool parseFile() override;
-    void close() override;
+    void close();
 
     bool isReadOnly() const override { return true; }
     QString filename() const override { return m_filename; }
