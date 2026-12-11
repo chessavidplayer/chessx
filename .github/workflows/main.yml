@@ -45,6 +45,10 @@ jobs:
         shell: cmd
         run: |
           if not exist C:\i18n mkdir C:\i18n
+          if not exist src\generated mkdir src\generated
+          if not exist obj_rel mkdir obj_rel
+          if not exist release mkdir release
+          dir src\dialogs
           qmake chessx.pro CONFIG+=release
           nmake -f Makefile.Release release\chessx.exe
 
