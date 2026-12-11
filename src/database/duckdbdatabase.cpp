@@ -322,3 +322,14 @@ unsigned int DuckDbDatabase::getMoveMapForBoard(const BoardX& board, QMap<Move, 
             md.year.update(avgYr, n);
             if (firstYr > 0) md.year.update(firstYr, 0);
             if (lastYr > 0) md.year.update(lastYr, 0);
+}
+        md.move = m;
+        md.san = board.moveToSan(m);
+        md.localsan = board.moveToSan(m, true);
+
+        moves.insert(m, md);
+    }
+
+    duckdb_destroy_result(&res);
+    return totalGames;
+}
