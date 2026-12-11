@@ -17,14 +17,12 @@ jobs:
           python-version: '3.12'
 
       - name: Install Qt 6.8.1
-        uses: jurplel/install-qt-action@v4
-        with:
-          version: '6.8.1'
-          host: 'windows'
-          target: 'desktop'
-          arch: 'win64_msvc2022_64'
-          modules: 'qtmultimedia qt5compat qtsvg'
-          setup-python: false
+        shell: pwsh
+        run: |
+          pip install aqtinstall
+          aqt install-qt windows desktop 6.8.1 win64_msvc2022_64 -m qt5compat qtmultimedia qtsvg -O C:\Qt
+          echo "C:\Qt\6.8.1\msvc2022_64\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
 
       - name: Download DuckDB C API and aixchess extension
         shell: pwsh
