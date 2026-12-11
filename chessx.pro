@@ -531,7 +531,9 @@ win32 {
   # LIBS += -lz
   INCLUDEPATH += $$[QT_INSTALL_HEADERS]/QtZlib
   win32-g++:LIBS += -lz
-}
+  INCLUDEPATH += $$PWD/dep/duckdb
+  LIBS += -L$$PWD/dep/duckdb -lduckdb
+ }
 
 UI_DIR = src/generated
 MOC_DIR = src/generated
