@@ -126,6 +126,7 @@ void MainWindow::slotFileOpen()
 #endif
            << tr("Polyglot books (*.bin)")
            << tr("Arena books (*.abk)")
+		   << tr("DuckDB databases (*.duckdb)")
            << tr("Chessbase books (*.ctg)")
            << tr("Archives (*.zip;*.gz)");
     QStringList files = QFileDialog::getOpenFileNames(this, tr("Open database"),
