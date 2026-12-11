@@ -45,7 +45,7 @@ jobs:
         shell: cmd
         run: |
           qmake chessx.pro CONFIG+=release
-          nmake
+          nmake -f Makefile.Release release\chessx.exe
 
       - name: Package Artifact
         shell: pwsh
