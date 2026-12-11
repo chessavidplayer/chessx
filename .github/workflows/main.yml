@@ -44,6 +44,7 @@ jobs:
       - name: Configure and Build ChessX
         shell: cmd
         run: |
+          if not exist C:\i18n mkdir C:\i18n
           qmake chessx.pro CONFIG+=release
           nmake -f Makefile.Release release\chessx.exe
 
