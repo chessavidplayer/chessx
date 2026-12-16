@@ -58,16 +58,6 @@ jobs:
           Copy-Item dep\duckdb\aixchess.duckdb_extension dist\
           windeployqt --release dist\chessx.exe
 
-
-      - name: Package Artifact
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force -Path dist | Out-Null
-          Copy-Item build\chessx.exe dist\
-          Copy-Item dep\duckdb\duckdb.dll dist\
-          Copy-Item dep\duckdb\aixchess.duckdb_extension dist\
-          windeployqt --release dist\chessx.exe
-
       - name: Upload Windows DuckDB Build
         uses: actions/upload-artifact@v4
         with:
