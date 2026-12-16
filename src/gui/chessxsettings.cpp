@@ -146,10 +146,9 @@ bool ChessXSettings::layout(QWidget* w)
             }
             else
             {
-                if(values[4])
+                QDialog* d = qobject_cast<QDialog*>(w);
+                if (!d && values[4])
                 {
-                    QDialog* d = qobject_cast<QDialog*>(w);
-                    if (d) d->setModal(true);
                     w->show();
                 }
             }
