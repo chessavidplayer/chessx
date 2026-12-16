@@ -292,13 +292,26 @@ unsigned int DuckDbDatabase::getMoveMapForBoard(const BoardX& board, QMap<Move, 
         return 0;
     }
 
-    QString fen = board.toFen();
+        QString fen = board.toFen();
     auto cachedIt = m_moveCache.constFind(fen);
     if (cachedIt != m_moveCache.constEnd())
     {
         moves = cachedIt->moves;
         return cachedIt->totalGames;
     }
+
+    QString sql = QString(
+        "SELECT next_move, COUNT(*) AS total, "
+        "SUM(CASE WHEN result='1-0' THEN 1 ELSE 0 END), "
+        "SUM(CASE WHEN result='1/2-1/2' THEN 1 ELSE 0 END), "
+        "SUM(CASE WHEN result='0-1' THEN 1 ELSE 0 END), "
+        "CAST(AVG(NULLIF((COALESCE(white_rating,0)+COALESCE(black_rating,0))/2,0)) AS INT), "
+        "CAST(MIN(EXTRACT(YEAR FROM utc_timestamp)) AS INT), "
+        "CAST(MAX(EXTRACT(YEAR FROM utc_timestamp)) AS INT), "
+        "CAST(AVG(EXTRACT(YEAR FROM utc_timestamp)) AS INT) "
+        "FROM (SELECT next_move_at_fen(movedata, %1, COALESCE(fen, 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1')) AS next_move, result, white_rating, black_rating, utc_timestamp FROM games) "
+        "WHERE next_move IS NOT NULL AND next_move <> '' GROUP BY next_move;")
+        .arg(sqlLiteral(fen));
 
     duckdb_result res;
     if (duckdb_query(m_conn, sql.toUtf8().constData(), &res) == DuckDBError)
