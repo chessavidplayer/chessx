@@ -569,7 +569,16 @@ void GameList::endSearch()
 
 void GameList::selectGame(GameId index)
 {
+    if (!m_model || !m_model->filter())
+    {
+        emit signalFirstGameLoaded(true);
+        emit signalLastGameLoaded(true);
+        emit signalFilterSize(0);
+        return;
+    }
+
     if (VALID_INDEX(index))
+
     {
         QModelIndex filterModelIndex = m_model->index(index, 0);
         QModelIndex sortModelIndex = GetSortModelIndex(filterModelIndex);
