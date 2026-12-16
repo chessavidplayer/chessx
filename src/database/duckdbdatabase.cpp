@@ -73,6 +73,7 @@ void DuckDbDatabase::close()
     m_gameDbIds.clear();
     m_dbIdToGameId.clear();
     m_index.clear();
+    m_moveCache.clear();
 }
 
 bool DuckDbDatabase::open(const QString& filename, bool)
@@ -165,10 +166,10 @@ bool DuckDbDatabase::parseFile()
     m_dbIdToGameId.clear();
 
     const char* sql =
-        "SELECT id, event, site, round, fen, white, black, "
-        "white_rating, black_rating, white_title, black_title, "
-        "result, ply_count, strftime(utc_timestamp, '%Y.%m.%d') AS date_str "
-        "FROM games ORDER BY id ASC;";
+    "SELECT id, event, site, round, fen, white, black, "
+    "white_rating, black_rating, white_title, black_title, "
+    "result, ply_count, strftime(utc_timestamp, '%Y.%m.%d') AS date_str "
+    "FROM games ORDER BY id ASC LIMIT 25000;";
 
     duckdb_result res;
     if (duckdb_query(m_conn, sql, &res) == DuckDBError)
@@ -292,27 +293,12 @@ unsigned int DuckDbDatabase::getMoveMapForBoard(const BoardX& board, QMap<Move, 
     }
 
     QString fen = board.toFen();
-    QString sql = QString(
-        "WITH matching AS ("
-        "  SELECT next_move_at_fen(movedata, %1, COALESCE(fen, 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1')) AS next_move, "
-        "         result, "
-        "         (COALESCE(white_rating, 0) + COALESCE(black_rating, 0)) / 2 AS avg_elo, "
-        "         EXTRACT(YEAR FROM utc_timestamp) AS yr "
-        "  FROM games"
-        ") "
-        "SELECT next_move, "
-        "       COUNT(*) AS total, "
-        "       SUM(CASE WHEN result = '1-0' THEN 1 ELSE 0 END) AS w, "
-        "       SUM(CASE WHEN result = '1/2-1/2' THEN 1 ELSE 0 END) AS d, "
-        "       SUM(CASE WHEN result = '0-1' THEN 1 ELSE 0 END) AS b, "
-        "       CAST(AVG(NULLIF(avg_elo, 0)) AS INTEGER) AS elo, "
-        "       CAST(MIN(yr) AS INTEGER) AS first_yr, "
-        "       CAST(MAX(yr) AS INTEGER) AS last_yr, "
-        "       CAST(AVG(yr) AS INTEGER) AS avg_yr "
-        "FROM matching "
-        "WHERE next_move IS NOT NULL AND next_move <> '' "
-        "GROUP BY next_move;")
-        .arg(sqlLiteral(fen));
+    auto cachedIt = m_moveCache.constFind(fen);
+    if (cachedIt != m_moveCache.constEnd())
+    {
+        moves = cachedIt->moves;
+        return cachedIt->totalGames;
+    }
 
     duckdb_result res;
     if (duckdb_query(m_conn, sql.toUtf8().constData(), &res) == DuckDBError)
@@ -346,8 +332,8 @@ unsigned int DuckDbDatabase::getMoveMapForBoard(const BoardX& board, QMap<Move, 
         int avgYr = duckdb_value_is_null(&res, 8, r) ? 0 : duckdb_value_int32(&res, 8, r);
 
         MoveData md;
-        md.san = san;
-        md.localsan = san;
+        md.san = board.moveToSan(m);
+        md.localsan = board.moveToSan(m, true);
         md.move = m;
         md.results.update(WhiteWin, static_cast<size_t>(qMax(0, w)));
         md.results.update(Draw, static_cast<size_t>(qMax(0, d)));
@@ -376,6 +362,11 @@ unsigned int DuckDbDatabase::getMoveMapForBoard(const BoardX& board, QMap<Move, 
                 moves.insert(m, md);
         totalGames += static_cast<unsigned int>(cnt);
     }
+
+    CachedMoveStats cached;
+    cached.moves = moves;
+    cached.totalGames = totalGames;
+    m_moveCache.insert(fen, cached);
 
     duckdb_destroy_result(&res);
     return totalGames;
