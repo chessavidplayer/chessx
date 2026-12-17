@@ -51,9 +51,9 @@ void OpeningTreeThread::run()
             m_filter->set(gid, newVal);
         }
     }
-            if (!m_break && total > 0)
+                    if (!m_break)
         {
-            emit requestGameFilterUpdate(0, m_filter->gamePosition(0));
+            emit requestGameFilterUpdate(InvalidGameId, 0);
         }
     }
 }
