@@ -36,31 +36,55 @@ void OpeningTreeThread::run()
     QList<MoveData> emptyMoveList;
     emit MoveUpdate(&m_board, emptyMoveList);
 
-       *m_games = games;
-    if(!m_break)
+      else if (auto* pgdb = qobject_cast<PolyglotDatabase*>(db))
     {
-        QList<MoveData> moveList;
-        for(QMap<Move, MoveData>::iterator it = moves.begin(); it != moves.end(); ++it)
+        games = pgdb->getMoveMapForBoard(m_board, moves);
+        ProgressUpdate(moves, games, 100, 100);
+    }
+    else if (auto* cdb = qobject_cast<CtgDatabase*>(db))
+    {
+        games = cdb->getMoveMapForBoard(m_board, moves);
+        ProgressUpdate(moves, games, 100, 100);
+    }
+    else if (auto* ldb = qobject_cast<LichessOpeningDatabase*>(db))
+    {
+        games = ldb->getMoveMapForBoard(m_board, moves);
+        ProgressUpdate(moves, games, 100, 100);
+    }
+    else if (m_filter && db)
+    {
+        const int batch = 100;
+        QList<GameId> rq;
+        QList<MoveId> rs;
+        auto opts = m_bEnd ? Database::PositionSearch_GameEnd : Database::PositionSearch_Default;
+        int total = m_filter->size();
+        for (int p = 0; p < total && !m_break; )
         {
-            moveList.append(it.value());
+            rq.clear();
+            rs.clear();
+            for (; p < total && rq.size() < batch; ++p)
+            {
+                if (m_sourceIsDatabase || m_filter->contains(p))
+                    rq.append(p);
+            }
+            db->findPosition(m_board, opts, rq, rs, moves);
+            for (auto r : std::as_const(rs))
+                if (r != NO_MOVE) ++games;
+            ProgressUpdate(moves, games, p, total);
+            if (m_updateFilter)
+            {
+                for (int i = 0; i < rq.size(); ++i)
+                    emit requestGameFilterUpdate(rq.at(i), rs.at(i) + 1);
+            }
         }
-        emit MoveUpdate(&m_board, moveList);
-        emit UpdateFinished(&m_board);
     }
-    else
-    {
-        emit UpdateTerminated(&m_board);
-    }
-}
     *m_games = games;
-    if(!m_break)
+    if (!m_break)
     {
-        QList<MoveData> moveList;
-        for(QMap<Move, MoveData>::iterator it = moves.begin(); it != moves.end(); ++it)
-        {
-            moveList.append(it.value());
-        }
-        emit MoveUpdate(&m_board, moveList);
+        QList<MoveData> list;
+        for (const auto& item : std::as_const(moves))
+            list.append(item);
+        emit MoveUpdate(&m_board, list);
         emit UpdateFinished(&m_board);
     }
     else
@@ -68,37 +92,34 @@ void OpeningTreeThread::run()
         emit UpdateTerminated(&m_board);
     }
 }
-
 void OpeningTreeThread::cancel()
 {
     m_break = true;
 }
 
-bool OpeningTreeThread::updateFilter(FilterX& f, const BoardX& b, unsigned int& g, bool updateFilter, bool sourceIsDatabase, bool bEnd)
+bool OpeningTreeThread::updateFilter(FilterX& filter, const BoardX& board, unsigned int& count, bool upd, bool isDb, bool endPos)
 {
     m_break = false;
-    m_filter = &f;
-    m_board = b;
-    m_games = &g;
-    m_bEnd  = bEnd;
-    m_updateFilter = updateFilter;
-    m_sourceIsDatabase = sourceIsDatabase;
-    // todo: if running wait for stop
+    m_filter = &filter;
+    m_board = board;
+    m_games = &count;
+    m_bEnd = endPos;
+    m_updateFilter = upd;
+    m_sourceIsDatabase = isDb;
     start();
     return true;
 }
 
-void OpeningTreeThread::ProgressUpdate(QMap<Move, MoveData> &moves, unsigned int games, int i, int n)
+void OpeningTreeThread::ProgressUpdate(QMap<Move, MoveData>& moves, unsigned int count, int cur, int total)
 {
-    emit progress(i * 100 / n);
-    if(!m_break)
+    emit progress(total > 0 ? cur * 100 / total : 100);
+    if (!m_break)
     {
-        *m_games = games;
-        QList<MoveData> moveList;
-        for(QMap<Move, MoveData>::iterator it = moves.begin(); it != moves.end(); ++it)
-        {
-            moveList.append(it.value());
-        }
-        emit MoveUpdate(&m_board, moveList);
+        *m_games = count;
+        QList<MoveData> list;
+        for (const auto& item : std::as_const(moves))
+            list.append(item);
+        emit MoveUpdate(&m_board, list);
     }
 }
+
