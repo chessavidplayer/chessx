@@ -161,39 +161,57 @@ bool DuckDbDatabase::open(const QString& filename, bool)
 bool DuckDbDatabase::parseFile()
 {
     QMutexLocker locker(&m_connMutex);
-    if (!m_conn)
-    {
-        return false;
-    }
-
+    if (!m_conn) return false;
     m_index.init();
     m_gameDbIds.clear();
     m_dbIdToGameId.clear();
     m_headerCache.clear();
     m_fenMatchCache.clear();
     m_moveCache.clear();
-
     duckdb_result res;
-    if (duckdb_query(m_conn, "SELECT id FROM games ORDER BY id ASC;", &res) == DuckDBError)
+    if (duckdb_query(m_conn, "SELECT id, white, black, white_rating, black_rating, result, strftime(utc_timestamp, '%Y.%m.%d'), event FROM games ORDER BY id ASC;", &res) == DuckDBError)
     {
-        const char* err = duckdb_result_error(&res);
-        logDuckDbError("parseFile", err ? QString::fromUtf8(err) : QStringLiteral("query failed"));
         duckdb_destroy_result(&res);
         return false;
     }
-
-    idx_t rowCount = duckdb_row_count(&res);
-    m_gameDbIds.reserve(static_cast<int>(rowCount));
-    m_dbIdToGameId.reserve(static_cast<int>(rowCount));
-
-    for (idx_t r = 0; r < rowCount; ++r)
+    auto readStr = [](duckdb_vector vec, idx_t row) -> QString {
+        if (duckdb_validity_row_is_valid(duckdb_vector_get_validity(vec), row))
+        {
+            duckdb_string_t s = static_cast<duckdb_string_t*>(duckdb_vector_get_data(vec))[row];
+            return QString::fromUtf8(duckdb_string_t_data(&s), static_cast<int>(duckdb_string_t_length(s)));
+        }
+        return QString();
+    };
+    while (duckdb_data_chunk chunk = duckdb_fetch_chunk(res))
     {
-        int dbId = duckdb_value_int32(&res, 0, r);
-        GameId gid = static_cast<GameId>(m_gameDbIds.size());
-        m_gameDbIds.append(dbId);
-        m_dbIdToGameId.insert(dbId, gid);
+        idx_t n = duckdb_data_chunk_get_size(chunk);
+        int* ids = static_cast<int*>(duckdb_vector_get_data(duckdb_data_chunk_get_vector(chunk, 0)));
+        duckdb_vector wVec = duckdb_data_chunk_get_vector(chunk, 1);
+        duckdb_vector bVec = duckdb_data_chunk_get_vector(chunk, 2);
+        int* wElos = static_cast<int*>(duckdb_vector_get_data(duckdb_data_chunk_get_vector(chunk, 3)));
+        int* bElos = static_cast<int*>(duckdb_vector_get_data(duckdb_data_chunk_get_vector(chunk, 4)));
+        uint64_t* wVal = duckdb_vector_get_validity(duckdb_data_chunk_get_vector(chunk, 3));
+        uint64_t* bVal = duckdb_vector_get_validity(duckdb_data_chunk_get_vector(chunk, 4));
+        duckdb_vector rVec = duckdb_data_chunk_get_vector(chunk, 5);
+        duckdb_vector dVec = duckdb_data_chunk_get_vector(chunk, 6);
+        duckdb_vector eVec = duckdb_data_chunk_get_vector(chunk, 7);
+        for (idx_t r = 0; r < n; ++r)
+        {
+            GameId gid = m_index.add();
+            m_gameDbIds.append(ids[r]);
+            m_dbIdToGameId.insert(ids[r], gid);
+            QString w = readStr(wVec, r), b = readStr(bVec, r), gr = readStr(rVec, r), dt = readStr(dVec, r), ev = readStr(eVec, r);
+            m_index.setTag_nolock(TagNameWhite, w.isEmpty() ? QStringLiteral("?") : w, gid);
+            m_index.setTag_nolock(TagNameBlack, b.isEmpty() ? QStringLiteral("?") : b, gid);
+            if (duckdb_validity_row_is_valid(wVal, r) && wElos[r] > 0) m_index.setTag_nolock(TagNameWhiteElo, QString::number(wElos[r]), gid);
+            if (duckdb_validity_row_is_valid(bVal, r) && bElos[r] > 0) m_index.setTag_nolock(TagNameBlackElo, QString::number(bElos[r]), gid);
+            m_index.setTag_nolock(TagNameResult, gr.isEmpty() ? QStringLiteral("*") : gr, gid);
+            if (!dt.isEmpty()) m_index.setTag_nolock(TagNameDate, dt, gid);
+            if (!ev.isEmpty()) m_index.setTag_nolock(TagNameEvent, ev, gid);
+            m_index.setValidFlag(gid, true);
+        }
+        duckdb_destroy_data_chunk(&chunk);
     }
-
     duckdb_destroy_result(&res);
     return true;
 }
@@ -310,10 +328,8 @@ void DuckDbDatabase::loadGameMoves(GameId gameId, GameX& game)
         }
     }
 
-    int dbId = m_gameDbIds.at(static_cast<int>(gameId));
-    QString sql = QString(
-        "SELECT movetext(movedata, COALESCE(fen, 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1')) "
-        "FROM games WHERE id = %1;").arg(dbId);
+        int dbId = m_gameDbIds.at(static_cast<int>(gameId));
+    QString sql = QString("SELECT to_pgn(movedata) FROM games WHERE id = %1;").arg(dbId);
 
     duckdb_result res;
     if (duckdb_query(m_conn, sql.toUtf8().constData(), &res) != DuckDBError && duckdb_row_count(&res) > 0)
