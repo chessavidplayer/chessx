@@ -169,7 +169,7 @@ bool DuckDbDatabase::parseFile()
     m_fenMatchCache.clear();
     m_moveCache.clear();
     duckdb_result res;
-    if (duckdb_query(m_conn, "SELECT id, white, black, white_rating, black_rating, result, strftime(utc_timestamp, '%Y.%m.%d'), event FROM games ORDER BY id ASC;", &res) == DuckDBError)
+    if (duckdb_query(m_conn, "SELECT id, white, black, CAST(white_rating AS INT), CAST(black_rating AS INT), result, strftime(utc_timestamp, '%Y.%m.%d'), event FROM games ORDER BY id ASC;", &res) == DuckDBError)
     {
         duckdb_destroy_result(&res);
         return false;
