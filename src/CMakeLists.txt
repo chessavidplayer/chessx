@@ -486,7 +486,7 @@ target_link_libraries( gui
 
 if (ENABLE_SOUNDS)
   target_compile_definitions(gui
-    PRIVATE
+    PUBLIC
       USE_SOUND
   )
   target_link_libraries(gui PRIVATE Qt6::Multimedia)
@@ -503,7 +503,7 @@ endif()
 
 if (ENABLE_TTS)
   target_compile_definitions(gui
-    PRIVATE
+    PUBLIC
       USE_SPEECH
   )
   target_link_libraries(gui PRIVATE Qt6::TextToSpeech)
