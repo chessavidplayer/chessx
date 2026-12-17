@@ -147,7 +147,7 @@ bool ChessXSettings::layout(QWidget* w)
             else
             {
                 QDialog* d = qobject_cast<QDialog*>(w);
-                if (!d && values[4])
+                if (w->isWindow() && !d && values[4])
                 {
                     w->show();
                 }
