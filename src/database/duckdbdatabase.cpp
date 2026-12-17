@@ -486,7 +486,7 @@ md.year.update(avgYr, static_cast<size_t>(cnt - 2));
 md.lastYear.update(avgYr, static_cast<size_t>(cnt - 2));
 }
 moves.insert(m, md);
-totalGames += static_cast(cnt);
+totalGames += static_cast<unsigned int>(cnt);
 }
 CachedMoveStats cached;
 cached.moves = moves;
