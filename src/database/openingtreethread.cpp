@@ -35,6 +35,19 @@ void OpeningTreeThread::run()
     emit progress(0);
     QList<MoveData> emptyMoveList;
     emit MoveUpdate(&m_board, emptyMoveList);
+    Database* db = m_filter ? m_filter->database() : nullptr;
+    if (auto* ddb = qobject_cast<DuckDbDatabase*>(db))
+    {
+        games = ddb->getMoveMapForBoard(m_board, moves);
+        ProgressUpdate(moves, games, 100, 100);
+        if (m_updateFilter && m_filter)
+        {
+            for (int gid = 0, n = m_filter->size(); gid < n && !m_break; ++gid)
+            {
+                emit requestGameFilterUpdate(gid, ddb->findPosition(gid, m_board) + 1);
+            }
+        }
+    }
 
       else if (auto* pgdb = qobject_cast<PolyglotDatabase*>(db))
     {
