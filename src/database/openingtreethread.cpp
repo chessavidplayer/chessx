@@ -41,13 +41,22 @@ void OpeningTreeThread::run()
         games = ddb->getMoveMapForBoard(m_board, moves);
         ProgressUpdate(moves, games, 100, 100);
         if (m_updateFilter && m_filter)
+{
+    int total = m_filter->size();
+    for (int gid = 0; gid < total && !m_break; ++gid)
+    {
+        int newVal = ddb->findPosition(gid, m_board) + 1;
+        if (m_filter->gamePosition(gid) != newVal)
         {
-            for (int gid = 0, n = m_filter->size(); gid < n && !m_break; ++gid)
-            {
-                emit requestGameFilterUpdate(gid, ddb->findPosition(gid, m_board) + 1);
-            }
+            m_filter->set(gid, newVal);
         }
     }
+            if (!m_break && total > 0)
+        {
+            emit requestGameFilterUpdate(0, m_filter->gamePosition(0));
+        }
+    }
+}
 
       else if (auto* pgdb = qobject_cast<PolyglotDatabase*>(db))
     {
