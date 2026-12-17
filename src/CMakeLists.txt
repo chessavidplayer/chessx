@@ -489,7 +489,7 @@ if (ENABLE_SOUNDS)
     PUBLIC
       USE_SOUND
   )
-  target_link_libraries(gui PRIVATE Qt6::Multimedia)
+  target_link_libraries(gui PUBLIC Qt6::Multimedia)
   if (UNIX AND NOT APPLE)
     # on Linux QtMultimedia links to pulseaudio
     find_package(PulseAudio REQUIRED) 
@@ -506,6 +506,5 @@ if (ENABLE_TTS)
     PUBLIC
       USE_SPEECH
   )
-  target_link_libraries(gui PRIVATE Qt6::TextToSpeech)
+  target_link_libraries(gui PUBLIC Qt6::TextToSpeech)
 endif()
-
