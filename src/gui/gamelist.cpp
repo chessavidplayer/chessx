@@ -596,9 +596,13 @@ void GameList::selectGame(GameId index)
 
 void GameList::updateFilter(GameId index, int value)
 {
-    if (m_model->filter()->database()) // ?
+    if (m_model && m_model->filter() && m_model->filter()->database())
     {
-        if (VALID_INDEX(index))
+        if (index == InvalidGameId)
+        {
+            setFilter(m_model->filter());
+        }
+        else if (VALID_INDEX(index))
         {
             m_model->set(index, value);
         }
