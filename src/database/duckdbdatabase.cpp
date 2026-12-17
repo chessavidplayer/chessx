@@ -7,7 +7,9 @@
 #include <QDebug>
 #include <QFile>
 #include <QFileInfo>
+#include <QMutexLocker>
 #include <QTextStream>
+#include <QRegularExpression>
 
 namespace {
 void logDuckDbError(const QString& context, const QString& detail)
@@ -73,6 +75,8 @@ void DuckDbDatabase::close()
     m_gameDbIds.clear();
     m_dbIdToGameId.clear();
     m_index.clear();
+    m_headerCache.clear();
+    m_fenMatchCache.clear();
     m_moveCache.clear();
 }
 
@@ -156,6 +160,7 @@ bool DuckDbDatabase::open(const QString& filename, bool)
 
 bool DuckDbDatabase::parseFile()
 {
+    QMutexLocker locker(&m_connMutex);
     if (!m_conn)
     {
         return false;
@@ -164,15 +169,12 @@ bool DuckDbDatabase::parseFile()
     m_index.init();
     m_gameDbIds.clear();
     m_dbIdToGameId.clear();
-
-    const char* sql =
-    "SELECT id, event, site, round, fen, white, black, "
-    "white_rating, black_rating, white_title, black_title, "
-    "result, ply_count, strftime(utc_timestamp, '%Y.%m.%d') AS date_str "
-    "FROM games ORDER BY id ASC LIMIT 25000;";
+    m_headerCache.clear();
+    m_fenMatchCache.clear();
+    m_moveCache.clear();
 
     duckdb_result res;
-    if (duckdb_query(m_conn, sql, &res) == DuckDBError)
+    if (duckdb_query(m_conn, "SELECT id FROM games ORDER BY id ASC;", &res) == DuckDBError)
     {
         const char* err = duckdb_result_error(&res);
         logDuckDbError("parseFile", err ? QString::fromUtf8(err) : QStringLiteral("query failed"));
@@ -181,69 +183,124 @@ bool DuckDbDatabase::parseFile()
     }
 
     idx_t rowCount = duckdb_row_count(&res);
-    m_index.reserve(static_cast<quint32>(rowCount));
     m_gameDbIds.reserve(static_cast<int>(rowCount));
+    m_dbIdToGameId.reserve(static_cast<int>(rowCount));
 
     for (idx_t r = 0; r < rowCount; ++r)
     {
         int dbId = duckdb_value_int32(&res, 0, r);
-        GameId gid = m_index.add();
+        GameId gid = static_cast<GameId>(m_gameDbIds.size());
         m_gameDbIds.append(dbId);
         m_dbIdToGameId.insert(dbId, gid);
-
-        QString event = getStringCell(&res, 1, r);
-        QString site = getStringCell(&res, 2, r);
-        QString round = getStringCell(&res, 3, r);
-        QString fen = getStringCell(&res, 4, r);
-        QString white = getStringCell(&res, 5, r);
-        QString black = getStringCell(&res, 6, r);
-        int whiteElo = duckdb_value_is_null(&res, 7, r) ? 0 : duckdb_value_int32(&res, 7, r);
-        int blackElo = duckdb_value_is_null(&res, 8, r) ? 0 : duckdb_value_int32(&res, 8, r);
-        QString whiteTitle = getStringCell(&res, 9, r);
-        QString blackTitle = getStringCell(&res, 10, r);
-        QString result = getStringCell(&res, 11, r);
-        int plyCount = duckdb_value_is_null(&res, 12, r) ? 0 : duckdb_value_int32(&res, 12, r);
-        QString dateStr = getStringCell(&res, 13, r);
-
-        if (!event.isEmpty()) m_index.setTag_nolock(TagNameEvent, event, gid);
-        if (!site.isEmpty()) m_index.setTag_nolock(TagNameSite, site, gid);
-        if (!round.isEmpty()) m_index.setTag_nolock(TagNameRound, round, gid);
-        if (!fen.isEmpty()) m_index.setTag_nolock(TagNameFEN, fen, gid);
-        m_index.setTag_nolock(TagNameWhite, white.isEmpty() ? "?" : white, gid);
-        m_index.setTag_nolock(TagNameBlack, black.isEmpty() ? "?" : black, gid);
-        if (whiteElo > 0) m_index.setTag_nolock(TagNameWhiteElo, QString::number(whiteElo), gid);
-        if (blackElo > 0) m_index.setTag_nolock(TagNameBlackElo, QString::number(blackElo), gid);
-        if (!whiteTitle.isEmpty()) m_index.setTag_nolock("WhiteTitle", whiteTitle, gid);
-        if (!blackTitle.isEmpty()) m_index.setTag_nolock("BlackTitle", blackTitle, gid);
-        m_index.setTag_nolock(TagNameResult, result.isEmpty() ? "*" : result, gid);
-        if (plyCount > 0) m_index.setTag_nolock(TagNamePlyCount, QString::number(plyCount), gid);
-        if (!dateStr.isEmpty()) m_index.setTag_nolock(TagNameDate, dateStr, gid);
-        m_index.setValidFlag(gid, true);
     }
 
     duckdb_destroy_result(&res);
     return true;
 }
 
+const QHash<QString, QString>& DuckDbDatabase::ensureGameHeaders(GameId gameId) const
+{
+    static const QHash<QString, QString> s_empty;
+    QMutexLocker locker(&m_connMutex);
+    auto it = m_headerCache.constFind(gameId);
+    if (it != m_headerCache.constEnd())
+    {
+        return it.value();
+    }
+
+    if (!m_conn || gameId >= static_cast<GameId>(m_gameDbIds.size()))
+    {
+        return s_empty;
+    }
+
+    int dbId = m_gameDbIds.at(static_cast<int>(gameId));
+    QString sql = QString(
+        "SELECT event, site, round, fen, white, black, "
+        "white_rating, black_rating, white_title, black_title, "
+        "result, ply_count, strftime(utc_timestamp, '%Y.%m.%d') AS date_str "
+        "FROM games WHERE id = %1;").arg(dbId);
+
+    QHash<QString, QString> tags;
+    duckdb_result res;
+    if (duckdb_query(m_conn, sql.toUtf8().constData(), &res) != DuckDBError && duckdb_row_count(&res) > 0)
+    {
+        QString event = getStringCell(&res, 0, 0);
+        QString site = getStringCell(&res, 1, 0);
+        QString round = getStringCell(&res, 2, 0);
+        QString fen = getStringCell(&res, 3, 0);
+        QString white = getStringCell(&res, 4, 0);
+        QString black = getStringCell(&res, 5, 0);
+        int whiteElo = duckdb_value_is_null(&res, 6, 0) ? 0 : duckdb_value_int32(&res, 6, 0);
+        int blackElo = duckdb_value_is_null(&res, 7, 0) ? 0 : duckdb_value_int32(&res, 7, 0);
+        QString whiteTitle = getStringCell(&res, 8, 0);
+        QString blackTitle = getStringCell(&res, 9, 0);
+        QString result = getStringCell(&res, 10, 0);
+        int plyCount = duckdb_value_is_null(&res, 11, 0) ? 0 : duckdb_value_int32(&res, 11, 0);
+        QString dateStr = getStringCell(&res, 12, 0);
+
+        if (!event.isEmpty()) tags.insert(TagNameEvent, event);
+        if (!site.isEmpty()) tags.insert(TagNameSite, site);
+        if (!round.isEmpty()) tags.insert(TagNameRound, round);
+        if (!fen.isEmpty()) tags.insert(TagNameFEN, fen);
+        tags.insert(TagNameWhite, white.isEmpty() ? QStringLiteral("?") : white);
+        tags.insert(TagNameBlack, black.isEmpty() ? QStringLiteral("?") : black);
+        if (whiteElo > 0) tags.insert(TagNameWhiteElo, QString::number(whiteElo));
+        if (blackElo > 0) tags.insert(TagNameBlackElo, QString::number(blackElo));
+        if (!whiteTitle.isEmpty()) tags.insert(QStringLiteral("WhiteTitle"), whiteTitle);
+        if (!blackTitle.isEmpty()) tags.insert(QStringLiteral("BlackTitle"), blackTitle);
+        tags.insert(TagNameResult, result.isEmpty() ? QStringLiteral("*") : result);
+        if (plyCount > 0) tags.insert(TagNamePlyCount, QString::number(plyCount));
+        if (!dateStr.isEmpty()) tags.insert(TagNameDate, dateStr);
+    }
+    duckdb_destroy_result(&res);
+
+    if (m_headerCache.size() > 10000)
+    {
+        m_headerCache.clear();
+    }
+    return m_headerCache.insert(gameId, tags).value();
+}
+
+QString DuckDbDatabase::tagValue(GameId gameId, const QString& tag) const
+{
+    return ensureGameHeaders(gameId).value(tag);
+}
+
+QString DuckDbDatabase::tagValue(GameId gameId, TagIndex tag) const
+{
+    return Database::tagValue(gameId, tag);
+}
+
+void DuckDbDatabase::loadGameHeaders(GameId gameId, GameX& game) const
+{
+    const auto& tags = ensureGameHeaders(gameId);
+    for (auto it = tags.constBegin(); it != tags.constEnd(); ++it)
+    {
+        game.setTag(it.key(), it.value());
+    }
+}
+
 bool DuckDbDatabase::loadGame(GameId gameId, GameX& game)
 {
-    if (!m_conn || gameId >= static_cast<GameId>(m_gameDbIds.size()))
+    if (gameId >= static_cast<GameId>(m_gameDbIds.size()))
     {
         return false;
     }
     game.clear();
-    m_index.loadGameHeaders(gameId, game);
+    loadGameHeaders(gameId, game);
     loadGameMoves(gameId, game);
     return true;
 }
 
 void DuckDbDatabase::loadGameMoves(GameId gameId, GameX& game)
 {
+    QMutexLocker locker(&m_connMutex);
     if (!m_conn || gameId >= static_cast<GameId>(m_gameDbIds.size()))
     {
         return;
     }
-    QString fen = m_index.tagValue(TagNameFEN, gameId);
+
+    QString fen = m_headerCache.value(gameId).value(TagNameFEN);
     if (!fen.isEmpty())
     {
         BoardX b;
@@ -252,47 +309,105 @@ void DuckDbDatabase::loadGameMoves(GameId gameId, GameX& game)
             game.setStartingBoard(b, QString(), b.chess960());
         }
     }
+
+    int dbId = m_gameDbIds.at(static_cast<int>(gameId));
+    QString sql = QString(
+        "SELECT movetext(movedata, COALESCE(fen, 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1')) "
+        "FROM games WHERE id = %1;").arg(dbId);
+
+    duckdb_result res;
+    if (duckdb_query(m_conn, sql.toUtf8().constData(), &res) != DuckDBError && duckdb_row_count(&res) > 0)
+    {
+        QString pgnMoves = getStringCell(&res, 0, 0);
+        const QStringList tokens = pgnMoves.split(QRegularExpression(QStringLiteral("\\s+")), Qt::SkipEmptyParts);
+        for (const QString& rawTok : tokens)
+        {
+            QString tok = rawTok;
+            int dotPos = tok.lastIndexOf(QLatin1Char('.'));
+            if (dotPos >= 0)
+            {
+                tok = tok.mid(dotPos + 1);
+            }
+            if (tok.isEmpty() || tok == QStringLiteral("1-0") || tok == QStringLiteral("0-1") ||
+                tok == QStringLiteral("1/2-1/2") || tok == QStringLiteral("*"))
+            {
+                continue;
+            }
+            Move m = game.board().parseMove(tok);
+            if (m.isLegal())
+            {
+                game.addMove(m);
+            }
+        }
+    }
+    duckdb_destroy_result(&res);
 }
 
 int DuckDbDatabase::findPosition(GameId index, const BoardX& position)
 {
+    QMutexLocker locker(&m_connMutex);
     if (!m_conn || index >= static_cast<GameId>(m_gameDbIds.size()))
     {
         return NO_MOVE;
     }
 
-    int dbId = m_gameDbIds.at(static_cast<int>(index));
     QString fen = position.toFen();
-    QString sql = QString(
-        "SELECT matches_fen(movedata, %1, COALESCE(fen, 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1')) "
-        "FROM games WHERE id = %2;")
-        .arg(sqlLiteral(fen))
-        .arg(dbId);
-
-    duckdb_result res;
-    if (duckdb_query(m_conn, sql.toUtf8().constData(), &res) == DuckDBError)
+    auto it = m_fenMatchCache.constFind(fen);
+    if (it == m_fenMatchCache.constEnd())
     {
+        QSet<int> matchedIds;
+        QString sql = QString(
+            "SELECT id FROM games "
+            "WHERE matches_fen(movedata, %1, COALESCE(fen, 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'));")
+            .arg(sqlLiteral(fen));
+
+        duckdb_result res;
+        if (duckdb_query(m_conn, sql.toUtf8().constData(), &res) != DuckDBError)
+        {
+            idx_t rows = duckdb_row_count(&res);
+            matchedIds.reserve(static_cast<int>(rows));
+            for (idx_t r = 0; r < rows; ++r)
+            {
+                if (!duckdb_value_is_null(&res, 0, r))
+                {
+                    matchedIds.insert(duckdb_value_int32(&res, 0, r));
+                }
+            }
+        }
         duckdb_destroy_result(&res);
-        return NO_MOVE;
+        it = m_fenMatchCache.insert(fen, matchedIds);
     }
 
-    bool matched = false;
-    if (duckdb_row_count(&res) > 0 && !duckdb_value_is_null(&res, 0, 0))
+    int dbId = m_gameDbIds.at(static_cast<int>(index));
+    return it->contains(dbId) ? 1 : NO_MOVE;
+}
+
+void DuckDbDatabase::findPosition(const BoardX& position, PositionSearchOptions options, const QList<GameId>& games, QList<MoveId>& output, QMap<Move, MoveData>& stats)
+{
+    Q_UNUSED(options);
+    getMoveMapForBoard(position, stats);
+    for (GameId gid : games)
     {
-        matched = duckdb_value_boolean(&res, 0, 0);
+        if (m_break)
+        {
+            break;
+        }
+        if (findPosition(gid, position) != NO_MOVE)
+        {
+            output.append(static_cast<MoveId>(gid));
+        }
     }
-    duckdb_destroy_result(&res);
-    return matched ? 1 : NO_MOVE;
 }
 
 unsigned int DuckDbDatabase::getMoveMapForBoard(const BoardX& board, QMap<Move, MoveData>& moves)
 {
+    QMutexLocker locker(&m_connMutex);
     if (!m_conn)
     {
         return 0;
     }
 
-        QString fen = board.toFen();
+    QString fen = board.toFen();
     auto cachedIt = m_moveCache.constFind(fen);
     if (cachedIt != m_moveCache.constEnd())
     {
@@ -336,51 +451,47 @@ unsigned int DuckDbDatabase::getMoveMapForBoard(const BoardX& board, QMap<Move, 
         }
 
         int cnt = duckdb_value_is_null(&res, 1, r) ? 0 : duckdb_value_int32(&res, 1, r);
-        int w = duckdb_value_is_null(&res, 2, r) ? 0 : duckdb_value_int32(&res, 2, r);
-        int d = duckdb_value_is_null(&res, 3, r) ? 0 : duckdb_value_int32(&res, 3, r);
-        int b = duckdb_value_is_null(&res, 4, r) ? 0 : duckdb_value_int32(&res, 4, r);
-        int elo = duckdb_value_is_null(&res, 5, r) ? 0 : duckdb_value_int32(&res, 5, r);
-        int firstYr = duckdb_value_is_null(&res, 6, r) ? 0 : duckdb_value_int32(&res, 6, r);
-        int lastYr = duckdb_value_is_null(&res, 7, r) ? 0 : duckdb_value_int32(&res, 7, r);
-        int avgYr = duckdb_value_is_null(&res, 8, r) ? 0 : duckdb_value_int32(&res, 8, r);
-
-        MoveData md;
-        md.san = board.moveToSan(m);
-        md.localsan = board.moveToSan(m, true);
-        md.move = m;
-        md.results.update(WhiteWin, static_cast<size_t>(qMax(0, w)));
-        md.results.update(Draw, static_cast<size_t>(qMax(0, d)));
-        md.results.update(BlackWin, static_cast<size_t>(qMax(0, b)));
-        md.results.update(ResultUnknown, static_cast<size_t>(qMax(0, cnt - w - d - b)));
-        if (elo > 0)
-        {
-            md.rating.update(elo, static_cast<size_t>(qMax(1, cnt)));
-        }
-        if (firstYr > 0)
-        {
-            md.year.update(firstYr, 1);
-            md.lastYear.update(firstYr, 1);
-        }
-        if (lastYr > 0)
-        {
-            md.year.update(lastYr, 1);
-            md.lastYear.update(lastYr, 1);
-        }
-        if (avgYr > 0 && cnt > 2)
-        {
-            md.year.update(avgYr, static_cast<size_t>(cnt - 2));
-            md.lastYear.update(avgYr, static_cast<size_t>(cnt - 2));
-        }
-
-                moves.insert(m, md);
-        totalGames += static_cast<unsigned int>(cnt);
-    }
-
-    CachedMoveStats cached;
-    cached.moves = moves;
-    cached.totalGames = totalGames;
-    m_moveCache.insert(fen, cached);
-
-    duckdb_destroy_result(&res);
-    return totalGames;
+int w = duckdb_value_is_null(&res, 2, r) ? 0 : duckdb_value_int32(&res, 2, r);
+int d = duckdb_value_is_null(&res, 3, r) ? 0 : duckdb_value_int32(&res, 3, r);
+int b = duckdb_value_is_null(&res, 4, r) ? 0 : duckdb_value_int32(&res, 4, r);
+int elo = duckdb_value_is_null(&res, 5, r) ? 0 : duckdb_value_int32(&res, 5, r);
+int firstYr = duckdb_value_is_null(&res, 6, r) ? 0 : duckdb_value_int32(&res, 6, r);
+int lastYr = duckdb_value_is_null(&res, 7, r) ? 0 : duckdb_value_int32(&res, 7, r);
+int avgYr = duckdb_value_is_null(&res, 8, r) ? 0 : duckdb_value_int32(&res, 8, r);
+MoveData md;
+md.san = board.moveToSan(m);
+md.localsan = board.moveToSan(m, true);
+md.move = m;
+md.results.update(WhiteWin, static_cast<size_t>(qMax(0, w)));
+md.results.update(Draw, static_cast<size_t>(qMax(0, d)));
+md.results.update(BlackWin, static_cast<size_t>(qMax(0, b)));
+md.results.update(ResultUnknown, static_cast<size_t>(qMax(0, cnt - w - d - b)));
+if (elo > 0)
+{
+md.rating.update(elo, static_cast<size_t>(qMax(1, cnt)));
+}
+if (firstYr > 0)
+{
+md.year.update(firstYr, 1);
+md.lastYear.update(firstYr, 1);
+}
+if (lastYr > 0)
+{
+md.year.update(lastYr, 1);
+md.lastYear.update(lastYr, 1);
+}
+if (avgYr > 0 && cnt > 2)
+{
+md.year.update(avgYr, static_cast<size_t>(cnt - 2));
+md.lastYear.update(avgYr, static_cast<size_t>(cnt - 2));
+}
+moves.insert(m, md);
+totalGames += static_cast(cnt);
+}
+CachedMoveStats cached;
+cached.moves = moves;
+cached.totalGames = totalGames;
+m_moveCache.insert(fen, cached);
+duckdb_destroy_result(&res);
+return totalGames;
 }
