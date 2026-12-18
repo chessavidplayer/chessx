@@ -1913,6 +1913,7 @@ void MainWindow::slotGameModify(const EditAction& action)
     {
         if (g_sharedVariationClipboard.currentMove() != NO_MOVE)
         {
+            GameX state = game();
             GameX clipboardTree = g_sharedVariationClipboard;
 
             if (game().atLineEnd())
@@ -1923,20 +1924,19 @@ void MainWindow::slotGameModify(const EditAction& action)
             {
                 game().mergeAsVariation(clipboardTree);
             }
-            
-            // 3. Force full refresh of the game tree
+            game().compact();
+
+            databaseInfo()->setGameModified(true, state, tr("Paste variation"));
             UpdateBoardInformation();
             UpdateGameTitle();
-            
-            if (m_gameView) {
-                // Use the same logic found in UpdateGameText() to reload the tree properly
+
+            if (m_gameView)
+            {
                 m_gameView->reload(game(), m_training->isChecked() || m_training2->isChecked());
             }
-            
-            emit signalGameModified(true);
         }
         break;
-        }
+    }
     } // Closes the switch(action.type()) statement
 } // Closes the void MainWindow::slotGameModify function
 
