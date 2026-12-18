@@ -99,7 +99,7 @@ add_executable( chessx WIN32
     src/gui/main.cpp
     resources.qrc
     ${CMAKE_CURRENT_BINARY_DIR}/translations.qrc
-    chessx.rc
+    src/chessx.rc
     ${OTHER_FILES}
 )
 
