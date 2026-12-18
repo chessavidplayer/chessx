@@ -1909,7 +1909,7 @@ void MainWindow::slotGameModify(const EditAction& action)
         break;
     }
 
-    case EditAction::PasteVariation:
+        case EditAction::PasteVariation:
     {
         if (g_sharedVariationClipboard.currentMove() != NO_MOVE)
         {
@@ -1924,7 +1924,6 @@ void MainWindow::slotGameModify(const EditAction& action)
             {
                 game().mergeAsVariation(clipboardTree);
             }
-            game().compact();
 
             databaseInfo()->setGameModified(true, state, tr("Paste variation"));
             UpdateBoardInformation();
