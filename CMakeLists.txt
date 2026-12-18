@@ -95,11 +95,12 @@ set(OTHER_FILES
   ]]
 )
 
-add_executable(chessx WIN32
-  src/gui/main.cpp
-  resources.qrc
-  ${CMAKE_CURRENT_BINARY_DIR}/translations.qrc
-  ${OTHER_FILES}
+add_executable( chessx WIN32
+    src/gui/main.cpp
+    resources.qrc
+    ${CMAKE_CURRENT_BINARY_DIR}/translations.qrc
+    chessx.rc
+    ${OTHER_FILES}
 )
 
 target_link_libraries(chessx PRIVATE
