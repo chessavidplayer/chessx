@@ -1,7 +1,7 @@
 #include "duckdbdatabase.h"
 #include "duckdb.h"
 #include "tags.h"
-#include "patternsearch.h
+#include "patternsearch.h"
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
