@@ -49,6 +49,7 @@ SearchConsoleDialog::SearchConsoleDialog(const BoardX& currentBoard, QWidget* pa
     {
         auto* btn = new QToolButton(patternTab);
         btn->setCheckable(true);
+        btn->setAutoExclusive(true);
         btn->setFixedSize(36, 36);
         btn->setIconSize(QSize(28, 28));
         btn->setStyleSheet(QStringLiteral("QToolButton { background-color: lightgray; } QToolButton:checked { background-color: yellow; }"));
