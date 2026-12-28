@@ -55,7 +55,7 @@ SearchConsoleDialog::SearchConsoleDialog(const BoardX& currentBoard, QWidget* pa
     }
     rightPanel->addLayout(paletteGrid);
 
-    auto* btnClear = new QPushButton(tr("Clear Board (All Wildcards)"), patternTab);
+    auto* btnClear = new QPushButton(tr("Clear Board (All Squares Empty)"), patternTab);
     auto* btnCopyCur = new QPushButton(tr("Copy Current Board"), patternTab);
     rightPanel->addWidget(btnClear);
     rightPanel->addWidget(btnCopyCur);
