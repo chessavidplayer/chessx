@@ -14,6 +14,7 @@
 #include <QPushButton>
 #include <QSpinBox>
 #include <QTabWidget>
+#include <QToolButton>
 #include <QVBoxLayout>
 
 using namespace chessx;
@@ -44,22 +45,22 @@ SearchConsoleDialog::SearchConsoleDialog(const BoardX& currentBoard, QWidget* pa
 
     auto* rightPanel = new QVBoxLayout();
     auto* paletteGrid = new QGridLayout();
-        for (int piece = WhiteKing; piece <= BlackPawn; ++piece)
+    for (int piece = WhiteKing; piece <= BlackPawn; ++piece)
     {
-        auto* btn = new BoardSetupToolButton(patternTab);
-        btn->setPiece(static_cast<Piece>(piece));
+        auto* btn = new QToolButton(patternTab);
+        btn->setCheckable(true);
+        btn->setFixedSize(36, 36);
+        btn->setIconSize(QSize(28, 28));
+        btn->setStyleSheet(QStringLiteral("QToolButton { background-color: lightgray; } QToolButton:checked { background-color: yellow; }"));
         QPixmap pm = m_boardView->theme().piece(static_cast<Piece>(piece));
-        btn->setBasePixmap(pm);
-        btn->setFixedSize(38, 38);
         if (!pm.isNull())
         {
-            btn->setPixmap(pm.scaled(32, 32, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+            btn->setIcon(QIcon(pm));
         }
-        btn->slotClearBackground(Empty);
         paletteGrid->addWidget(btn, (piece - 1) % 6, piece >= BlackKing ? 1 : 0);
-        connect(btn, &BoardSetupToolButton::signalClicked, this, &SearchConsoleDialog::slotSelectPiece);
-        m_pieceButtons.append(btn);
+        connect(btn, &QToolButton::clicked, this, [this, piece]() { m_selectedPiece = static_cast<Piece>(piece); });
     }
+    rightPanel->addLayout(paletteGrid);
 
     auto* btnClear = new QPushButton(tr("Clear Board (All Squares Empty)"), patternTab);
     auto* btnCopyCur = new QPushButton(tr("Copy Current Board"), patternTab);
@@ -230,10 +231,6 @@ void SearchConsoleDialog::slotCopyCurrentBoard()
 void SearchConsoleDialog::slotSelectPiece(Piece p)
 {
     m_selectedPiece = p;
-    for (auto* btn : std::as_const(m_pieceButtons))
-    {
-        btn->slotClearBackground(p);
-    }
 }
 
 void SearchConsoleDialog::slotSquareClicked(Square s, int button)
