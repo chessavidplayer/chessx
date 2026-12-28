@@ -10,6 +10,7 @@
 
 struct _duckdb_database;
 struct _duckdb_connection;
+struct PatternQuery;
 
 class DuckDbDatabase : public Database
 {
@@ -35,6 +36,7 @@ public:
     void loadGameMoves(GameId gameId, GameX& game) override;
     int findPosition(GameId index, const BoardX& position) override;
     void findPosition(const BoardX& position, PositionSearchOptions options, const QList<GameId>& games, QList<MoveId>& output, QMap<Move, MoveData>& stats) override;
+    QSet<GameId> searchPattern(const PatternQuery& query, volatile bool& breakFlag);
 
     unsigned int getMoveMapForBoard(const BoardX& board, QMap<Move, MoveData>& moves) override;
 
