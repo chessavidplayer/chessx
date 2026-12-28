@@ -22,7 +22,7 @@ SearchConsoleDialog::SearchConsoleDialog(const BoardX& currentBoard, QWidget* pa
     : QDialog(parent), m_currentBoard(currentBoard)
 {
     setWindowTitle(tr("Search Console & Pattern Finder"));
-    resize(760, 540);
+    resize(620, 440);
 
     auto* mainLayout = new QVBoxLayout(this);
     auto* tabs = new QTabWidget(this);
@@ -37,7 +37,7 @@ SearchConsoleDialog::SearchConsoleDialog(const BoardX& currentBoard, QWidget* pa
     m_boardView->setFlags(BoardView::IgnoreSideToMove | BoardView::SuppressGuessMove | BoardView::AllowCopyPiece);
     m_boardView->showMoveIndicator(false);
     m_boardView->showCoordinates(true);
-    m_boardView->setMinimumSize(360, 360);
+    m_boardView->setFixedSize(320, 320);
     m_boardView->setBoard(BoardX()); // Start completely empty (wildcards)
     patLayout->addWidget(m_boardView, 1);
 
@@ -48,6 +48,8 @@ SearchConsoleDialog::SearchConsoleDialog(const BoardX& currentBoard, QWidget* pa
         auto* btn = new BoardSetupToolButton(patternTab);
         btn->setPiece(static_cast<Piece>(piece));
         btn->setBasePixmap(m_boardView->theme().piece(static_cast<Piece>(piece)));
+        btn->setFixedSize(38, 38);
+        btn->slotClearBackground(Empty);
         paletteGrid->addWidget(btn, (piece - 1) % 6, piece >= BlackKing ? 1 : 0);
         connect(btn, &BoardSetupToolButton::signalClicked, this, &SearchConsoleDialog::slotSelectPiece);
     }
