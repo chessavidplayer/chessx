@@ -49,6 +49,7 @@
 #include "memorydatabase.h"
 #include "openingtreewidget.h"
 #include "output.h"
+#include "patternsearch.h"
 #include "playerlistwidget.h"
 #include "polyglotwriter.h"
 #include "positionsearch.h"
@@ -56,6 +57,7 @@
 #include "promotiondialog.h"
 #include "recipientaddressdialog.h"
 #include "renametagdialog.h"
+#include "searchconsoledialog.h"
 #include "shellhelper.h"
 #include "settings.h"
 #include "streamdatabase.h"
@@ -4598,6 +4600,15 @@ void MainWindow::delaySpeechTimeout()
         }
     }
     m_readAhead = 0; // Catch all other cases which make it impossible / non sensical to proceed
+}
+
+	void MainWindow::slotSearchConsole()
+{
+    SearchConsoleDialog dlg(game().board(), this);
+    if (dlg.exec() == QDialog::Accepted)
+    {
+        m_gameList->executeSearch(new PatternSearch(database(), dlg.query()), FilterOperator(dlg.searchOperator()));
+    }
 }
 
 #endif
