@@ -9,7 +9,7 @@
 struct PatternQuery
 {
     // Partial board: Empty = wildcard (don't care), WhiteKing..BlackPawn = required piece
-    chessx::Piece board[64];
+    Piece board[64];
     bool mustBeEmpty[64];
 
     // Position constraints
@@ -44,7 +44,7 @@ struct PatternQuery
     {
         for (int i = 0; i < 64; ++i)
         {
-            board[i] = chessx::Empty;
+            board[i] = Empty;
             mustBeEmpty[i] = false;
         }
     }
@@ -53,7 +53,7 @@ struct PatternQuery
     {
         for (int i = 0; i < 64; ++i)
         {
-            if (board[i] != chessx::Empty || mustBeEmpty[i])
+            if (board[i] != Empty || mustBeEmpty[i])
             {
                 return true;
             }
