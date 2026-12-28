@@ -35,35 +35,32 @@ QString PatternQuery::toSubFen() const
     for (int rank = 7; rank >= 0; --rank)
     {
         QString rStr;
+        int emptyRun = 0;
         for (int file = 0; file < 8; ++file)
         {
             int sq = rank * 8 + file;
             char ch = pieceToFenChar(board[sq]);
             if (ch != 0)
             {
+                if (emptyRun > 0)
+                {
+                    rStr.append(QString::number(emptyRun));
+                    emptyRun = 0;
+                }
                 rStr.append(QLatin1Char(ch));
-            }
-            else if (mustBeEmpty[sq])
-            {
-                rStr.append(QLatin1Char('1'));
             }
             else
             {
-                rStr.append(QLatin1Char('.'));
+                ++emptyRun;
             }
+        }
+        if (emptyRun > 0)
+        {
+            rStr.append(QString::number(emptyRun));
         }
         ranks.append(rStr);
     }
-    QString fen = ranks.join(QLatin1Char('/'));
-    if (sideToMove == 1)
-    {
-        fen += QStringLiteral(" w");
-    }
-    else if (sideToMove == 2)
-    {
-        fen += QStringLiteral(" b");
-    }
-    return fen;
+    return ranks.join(QLatin1Char('/'));
 }
 
 PatternSearch::PatternSearch(Database* db, const PatternQuery& query)
