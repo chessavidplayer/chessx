@@ -2125,7 +2125,7 @@ void MainWindow::setupActions()
     connect(this, SIGNAL(signalCurrentDBhasGames(bool)), filterReset, SLOT(setEnabled(bool)));
     search->addAction(filterReset);
 
-    QAction* reverseFilter = createAction(tr("Reverse filter"), SLOT(slotSearchReverse()), Qt::CTRL | Qt::SHIFT | Qt::Key_F, searchToolBar, ":/images/filter_rev.png");
+    QAction* reverseFilter = createAction(tr("Reverse filter"), SLOT(slotSearchReverse()), Qt::CTRL | Qt::ALT | Qt::Key_F, searchToolBar, ":/images/filter_rev.png");
     connect(this, SIGNAL(signalCurrentDBhasGames(bool)), reverseFilter, SLOT(setEnabled(bool)));
     search->addAction(reverseFilter);
 
