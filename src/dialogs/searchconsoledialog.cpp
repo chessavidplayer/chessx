@@ -38,22 +38,28 @@ SearchConsoleDialog::SearchConsoleDialog(const BoardX& currentBoard, QWidget* pa
     m_boardView->showMoveIndicator(false);
     m_boardView->showCoordinates(true);
     m_boardView->setFixedSize(320, 320);
-    m_boardView->setBoard(BoardX()); // Start completely empty (wildcards)
+    m_boardView->resize(320, 320);
+    m_boardView->setBoard(BoardX());
     patLayout->addWidget(m_boardView, 1);
 
     auto* rightPanel = new QVBoxLayout();
     auto* paletteGrid = new QGridLayout();
-    for (int piece = WhiteKing; piece <= BlackPawn; ++piece)
+        for (int piece = WhiteKing; piece <= BlackPawn; ++piece)
     {
         auto* btn = new BoardSetupToolButton(patternTab);
         btn->setPiece(static_cast<Piece>(piece));
-        btn->setBasePixmap(m_boardView->theme().piece(static_cast<Piece>(piece)));
+        QPixmap pm = m_boardView->theme().piece(static_cast<Piece>(piece));
+        btn->setBasePixmap(pm);
         btn->setFixedSize(38, 38);
+        if (!pm.isNull())
+        {
+            btn->setPixmap(pm.scaled(32, 32, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+        }
         btn->slotClearBackground(Empty);
         paletteGrid->addWidget(btn, (piece - 1) % 6, piece >= BlackKing ? 1 : 0);
         connect(btn, &BoardSetupToolButton::signalClicked, this, &SearchConsoleDialog::slotSelectPiece);
+        m_pieceButtons.append(btn);
     }
-    rightPanel->addLayout(paletteGrid);
 
     auto* btnClear = new QPushButton(tr("Clear Board (All Squares Empty)"), patternTab);
     auto* btnCopyCur = new QPushButton(tr("Copy Current Board"), patternTab);
@@ -224,6 +230,10 @@ void SearchConsoleDialog::slotCopyCurrentBoard()
 void SearchConsoleDialog::slotSelectPiece(Piece p)
 {
     m_selectedPiece = p;
+    for (auto* btn : std::as_const(m_pieceButtons))
+    {
+        btn->slotClearBackground(p);
+    }
 }
 
 void SearchConsoleDialog::slotSquareClicked(Square s, int button)
