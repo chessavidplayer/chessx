@@ -21,15 +21,15 @@ public:
 private slots:
     void slotClearBoard();
     void slotCopyCurrentBoard();
-    void slotSelectPiece(chessx::Piece p);
+    void slotSelectPiece(Piece p);
     void slotSquareClicked(chessx::Square s, int button);
-    void slotSquareDropped(chessx::Square s, chessx::Piece p);
+    void slotSquareDropped(chessx::Square s, Piece p);
     void slotMovePiece(chessx::Square from, chessx::Square to);
 
 private:
     BoardX m_currentBoard;
     BoardView* m_boardView;
-    chessx::Piece m_selectedPiece = chessx::Empty;
+    Piece m_selectedPiece = Empty;
     bool m_mustBeEmpty[64] = {false};
 
     QComboBox* m_sideCombo;
