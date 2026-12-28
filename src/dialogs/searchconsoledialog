@@ -1,0 +1,62 @@
+#ifndef SEARCHCONSOLEDIALOG_H_INCLUDED
+#define SEARCHCONSOLEDIALOG_H_INCLUDED
+
+#include "patternsearch.h"
+#include <QDialog>
+
+class BoardView;
+class QCheckBox;
+class QComboBox;
+class QLineEdit;
+class QSpinBox;
+
+class SearchConsoleDialog : public QDialog
+{
+    Q_OBJECT
+public:
+    explicit SearchConsoleDialog(const BoardX& currentBoard, QWidget* parent = nullptr);
+    PatternQuery query() const;
+    int searchOperator() const;
+
+private slots:
+    void slotClearBoard();
+    void slotCopyCurrentBoard();
+    void slotSelectPiece(chessx::Piece p);
+    void slotSquareClicked(chessx::Square s, int button);
+    void slotSquareDropped(chessx::Square s, chessx::Piece p);
+    void slotMovePiece(chessx::Square from, chessx::Square to);
+
+private:
+    BoardX m_currentBoard;
+    BoardView* m_boardView;
+    chessx::Piece m_selectedPiece = chessx::Empty;
+    bool m_mustBeEmpty[64] = {false};
+
+    QComboBox* m_sideCombo;
+    QSpinBox* m_minMoveSpin;
+    QSpinBox* m_maxMoveSpin;
+    QComboBox* m_modeCombo;
+
+    QLineEdit* m_whiteEdit;
+    QLineEdit* m_blackEdit;
+    QCheckBox* m_ignoreColorsCheck;
+    QLineEdit* m_eventEdit;
+    QLineEdit* m_ecoFromEdit;
+    QLineEdit* m_ecoToEdit;
+    QSpinBox* m_minEloSpin;
+    QSpinBox* m_maxEloSpin;
+    QSpinBox* m_minYearSpin;
+    QSpinBox* m_maxYearSpin;
+    QCheckBox* m_resWhiteCheck;
+    QCheckBox* m_resDrawCheck;
+    QCheckBox* m_resBlackCheck;
+    QCheckBox* m_resOtherCheck;
+
+    QSpinBox* m_minWhite[6];
+    QSpinBox* m_maxWhite[6];
+    QSpinBox* m_minBlack[6];
+    QSpinBox* m_maxBlack[6];
+    QCheckBox* m_oppBishopsCheck;
+};
+
+#endif
