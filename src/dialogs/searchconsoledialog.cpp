@@ -45,7 +45,9 @@ SearchConsoleDialog::SearchConsoleDialog(const BoardX& currentBoard, QWidget* pa
 
     auto* rightPanel = new QVBoxLayout();
     auto* paletteGrid = new QGridLayout();
+    const_cast<BoardTheme&>(m_boardView->theme()).setSize(QSize(36, 36));
     for (int piece = WhiteKing; piece <= BlackPawn; ++piece)
+    
     {
         auto* btn = new QToolButton(patternTab);
         btn->setCheckable(true);
