@@ -12,6 +12,8 @@
 #include <QTextStream>
 #include <QRegularExpression>
 
+using namespace chessx;
+
 namespace {
 void logDuckDbError(const QString& context, const QString& detail)
 {
