@@ -198,6 +198,8 @@ add_library(database STATIC
   database/outputoptions.h
   database/partialdate.cpp
   database/partialdate.h
+  database/patternsearch.cpp
+  database/patternsearch.h
   database/pdbtest.cpp
   database/pdbtest.h
   database/pgndatabase.cpp
@@ -322,6 +324,8 @@ add_library(gui STATIC
   dialogs/savedialog.cpp
   dialogs/savedialog.h
   dialogs/savedialog.ui
+  dialogs/searchconsoledialog.cpp
+  dialogs/searchconsoledialog.h
   dialogs/studyselectiondialog.cpp
   dialogs/studyselectiondialog.h
   dialogs/studyselectiondialog.ui
