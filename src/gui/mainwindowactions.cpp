@@ -4599,10 +4599,12 @@ void MainWindow::delaySpeechTimeout()
             }
         }
     }
-    m_readAhead = 0; // Catch all other cases which make it impossible / non sensical to proceed
+      m_readAhead = 0; // Catch all other cases which make it impossible / non sensical to proceed
 }
 
-	void MainWindow::slotSearchConsole()
+#endif
+
+void MainWindow::slotSearchConsole()
 {
     SearchConsoleDialog dlg(game().board(), this);
     if (dlg.exec() == QDialog::Accepted)
@@ -4611,4 +4613,5 @@ void MainWindow::delaySpeechTimeout()
     }
 }
 
-#endif
+
+
