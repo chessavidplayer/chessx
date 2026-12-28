@@ -3,7 +3,9 @@
 
 #include "patternsearch.h"
 #include <QDialog>
+#include <QList>
 
+class BoardSetupToolButton;
 class BoardView;
 class QCheckBox;
 class QComboBox;
@@ -29,6 +31,7 @@ private slots:
 private:
     BoardX m_currentBoard;
     BoardView* m_boardView;
+    QList<BoardSetupToolButton*> m_pieceButtons;
     Piece m_selectedPiece = Empty;
     bool m_mustBeEmpty[64] = {false};
 
