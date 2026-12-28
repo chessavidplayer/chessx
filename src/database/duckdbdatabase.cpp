@@ -573,12 +573,10 @@ QSet<GameId> DuckDbDatabase::searchPattern(const PatternQuery& query, volatile b
         whereClauses << cond;
     }
 
-    if (query.hasBoardPattern())
+        if (query.hasBoardPattern())
     {
         QString subFen = sqlLiteral(query.toSubFen());
-        whereClauses << QStringLiteral(
-            "matches_subfen(movedata, %1, COALESCE(fen, 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'))")
-            .arg(subFen);
+        whereClauses << QStringLiteral("matches_subfen(movedata, %1)").arg(subFen);
     }
 
     QString sql = QStringLiteral("SELECT id FROM games");
@@ -613,7 +611,7 @@ QSet<GameId> DuckDbDatabase::searchPattern(const PatternQuery& query, volatile b
         duckdb_destroy_result(&res);
     }
 
-    bool needsMoveVerification = query.hasMaterialFilter() || query.minMove > 1 || query.maxMove < 999 || !query.ecoFrom.isEmpty() || !query.ecoTo.isEmpty();
+        bool needsMoveVerification = query.hasMaterialFilter() || query.sideToMove != 0 || query.minMove > 1 || query.maxMove < 999 || !query.ecoFrom.isEmpty() || !query.ecoTo.isEmpty();
     if (!needsMoveVerification)
     {
         for (GameId gid : candidates)
