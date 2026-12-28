@@ -2094,6 +2094,10 @@ void MainWindow::setupActions()
     searchToolBar = addToolBar(tr("Search"));
     searchToolBar->setObjectName("SearchToolBar");
 
+    QAction* actionSearchConsole = createAction(tr("Search Console / Pattern..."), SLOT(slotSearchConsole()), Qt::CTRL | Qt::SHIFT | Qt::Key_F, searchToolBar, ":/images/find_pos.png");
+    connect(this, SIGNAL(signalCurrentDBhasGames(bool)), actionSearchConsole, SLOT(setEnabled(bool)));
+    search->addAction(actionSearchConsole);
+
     QAction* actionFindTag = createAction(tr("Find tag..."), SLOT(slotSearchTag()), Qt::CTRL | Qt::SHIFT | Qt::Key_T, searchToolBar, ":/images/find_tag.png");
     connect(this, SIGNAL(signalCurrentDBhasGames(bool)), actionFindTag, SLOT(setEnabled(bool)));
     search->addAction(actionFindTag);
