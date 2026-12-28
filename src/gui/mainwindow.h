@@ -328,6 +328,7 @@ protected:
     void slotSearchTag();
     /** Find current position */
     void slotSearchBoard();
+    void slotSearchConsole();
     /** Receives the signal of a search board operation started */
     void slotBoardSearchStarted();
     /** Receives the signal of a search board operation end */
