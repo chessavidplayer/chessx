@@ -160,6 +160,22 @@ bool DuckDbDatabase::open(const QString& filename, bool)
     {
         logDuckDbError("extension_missing", "Could not find aixchess.duckdb_extension in " + appDir);
     }
+    duckdb_result tblRes;
+    duckdb_query(m_conn,
+        "CREATE TABLE IF NOT EXISTS games ("
+        "id INTEGER PRIMARY KEY, "
+        "white VARCHAR, black VARCHAR, "
+        "white_rating INTEGER, black_rating INTEGER, "
+        "white_title VARCHAR, black_title VARCHAR, "
+        "result VARCHAR, utc_timestamp TIMESTAMP, "
+        "event VARCHAR, site VARCHAR, round VARCHAR, "
+        "ply_count INTEGER, fen VARCHAR, eco VARCHAR, "
+        "movedata BLOB);",
+        &tblRes);
+    duckdb_destroy_result(&tblRes);
+
+    return true;
+}
 
     return true;
 }
@@ -949,26 +965,54 @@ bool DuckDbDatabase::undelete(GameId gameId)
     m_index.setDeleted(gameId, false);
     return true;
 }
+
+bool DuckDbDatabase::startTransaction(bool bStart)
+{
+    QMutexLocker locker(&m_connMutex);
+    if (!m_conn) return false;
+    duckdb_result r;
+    if (bStart && !m_inTransaction)
+    {
+        m_nextInsertId = m_gameDbIds.isEmpty() ? 1 : (m_gameDbIds.last() + 1);
+        duckdb_query(m_conn, "BEGIN TRANSACTION;", &r); duckdb_destroy_result(&r);
+        m_inTransaction = true;
+    }
+    else if (!bStart && m_inTransaction)
+    {
+        duckdb_query(m_conn, "COMMIT;", &r); duckdb_destroy_result(&r);
+        duckdb_query(m_conn, "CHECKPOINT;", &r); duckdb_destroy_result(&r);
+        m_inTransaction = false;
+        locker.unlock();
+        parseFile();
+    }
+    return true;
+}
+
 bool DuckDbDatabase::appendGame(const GameX& game)
 {
     int plyCount = 0;
-    QByteArray blob = encodeAixMoveData(game, plyCount);
-    QString blobSql = toDuckDbBlobLiteral(blob);
-    QString w = sqlLiteral(game.tag(TagNameWhite)), b = sqlLiteral(game.tag(TagNameBlack));
-    QString ev = sqlLiteral(game.tag(TagNameEvent)), res = sqlLiteral(game.tag(TagNameResult));
-    int wElo = game.tag(TagNameWhiteElo).toInt(), bElo = game.tag(TagNameBlackElo).toInt();
-
-    QStringList cols = {"id", "white", "black", "white_rating", "black_rating", "result", "event", "ply_count", "movedata"};
-    QStringList vals = {"(SELECT COALESCE(MAX(id),0)+1 FROM games)", w, b, QString::number(wElo), QString::number(bElo), res, ev, QString::number(plyCount), blobSql};
-    if (m_hasEcoColumn) { cols << "eco"; vals << sqlLiteral(const_cast<GameX&>(game).ecoClassify().left(3)); }
-    QString sql = QString("INSERT INTO games (%1) VALUES (%2);").arg(cols.join(','), vals.join(','));
+    QString blobSql = toDuckDbBlobLiteral(encodeAixMoveData(game, plyCount));
+    QString dt = game.tag(TagNameDate).trimmed();
+    dt.replace(QLatin1Char('.'), QLatin1Char('-'));
+    QString tsSql = (dt.length() == 10 && !dt.contains(QLatin1Char('?'))) ? sqlLiteral(dt + QStringLiteral(" 00:00:00")) : QStringLiteral("NULL");
+    QString eco = game.tag(TagNameECO).left(3);
+    if (eco.isEmpty()) eco = const_cast<GameX&>(game).ecoClassify().left(3);
+    QString idSql = m_inTransaction ? QString::number(m_nextInsertId++) : QStringLiteral("(SELECT COALESCE(MAX(id),0)+1 FROM games)");
+    QString sql = QString(
+        "INSERT INTO games (id, white, black, white_rating, black_rating, white_title, black_title, result, utc_timestamp, event, site, round, ply_count, fen, eco, movedata) "
+        "VALUES (%1,%2,%3,%4,%5,%6,%7,%8,%9,%10,%11,%12,%13,%14,%15,%16);")
+        .arg(idSql, sqlLiteral(game.tag(TagNameWhite)), sqlLiteral(game.tag(TagNameBlack)),
+             QString::number(game.tag(TagNameWhiteElo).toInt()), QString::number(game.tag(TagNameBlackElo).toInt()),
+             sqlLiteral(game.tag(QStringLiteral("WhiteTitle"))), sqlLiteral(game.tag(QStringLiteral("BlackTitle"))),
+             sqlLiteral(game.tag(TagNameResult)), tsSql, sqlLiteral(game.tag(TagNameEvent)))
+        .arg(sqlLiteral(game.tag(TagNameSite)), sqlLiteral(game.tag(TagNameRound)),
+             QString::number(plyCount), sqlLiteral(game.tag(TagNameFEN)), sqlLiteral(eco), blobSql);
     QMutexLocker locker(&m_connMutex);
     if (!m_conn) return false;
     duckdb_result r;
     bool ok = (duckdb_query(m_conn, sql.toUtf8().constData(), &r) != DuckDBError);
     duckdb_destroy_result(&r);
-    locker.unlock();
-    if (ok) parseFile();
+    if (ok && !m_inTransaction) { locker.unlock(); parseFile(); }
     return ok;
 }
 
@@ -977,9 +1021,22 @@ bool DuckDbDatabase::replace(GameId gameId, GameX& game)
     if (gameId >= static_cast<GameId>(m_gameDbIds.size())) return false;
     int plyCount = 0;
     QString blobSql = toDuckDbBlobLiteral(encodeAixMoveData(game, plyCount));
-    QString sql = QString("UPDATE games SET white=%1, black=%2, result=%3, event=%4, ply_count=%5, movedata=%6 WHERE id=%7;")
-        .arg(sqlLiteral(game.tag(TagNameWhite)), sqlLiteral(game.tag(TagNameBlack)), sqlLiteral(game.tag(TagNameResult)),
-             sqlLiteral(game.tag(TagNameEvent)), QString::number(plyCount), blobSql, QString::number(m_gameDbIds[gameId]));
+    QString dt = game.tag(TagNameDate).trimmed();
+    dt.replace(QLatin1Char('.'), QLatin1Char('-'));
+    QString tsSql = (dt.length() == 10 && !dt.contains(QLatin1Char('?'))) ? sqlLiteral(dt + QStringLiteral(" 00:00:00")) : QStringLiteral("NULL");
+    QString eco = game.tag(TagNameECO).left(3);
+    if (eco.isEmpty()) eco = game.ecoClassify().left(3);
+    QString sql = QString(
+        "UPDATE games SET white=%1, black=%2, white_rating=%3, black_rating=%4, "
+        "white_title=%5, black_title=%6, result=%7, utc_timestamp=%8, "
+        "event=%9, site=%10, round=%11, ply_count=%12, fen=%13, eco=%14, movedata=%15 WHERE id=%16;")
+        .arg(sqlLiteral(game.tag(TagNameWhite)), sqlLiteral(game.tag(TagNameBlack)),
+             QString::number(game.tag(TagNameWhiteElo).toInt()), QString::number(game.tag(TagNameBlackElo).toInt()),
+             sqlLiteral(game.tag(QStringLiteral("WhiteTitle"))), sqlLiteral(game.tag(QStringLiteral("BlackTitle"))),
+             sqlLiteral(game.tag(TagNameResult)), tsSql)
+        .arg(sqlLiteral(game.tag(TagNameEvent)), sqlLiteral(game.tag(TagNameSite)),
+             sqlLiteral(game.tag(TagNameRound)), QString::number(plyCount),
+             sqlLiteral(game.tag(TagNameFEN)), sqlLiteral(eco), blobSql, QString::number(m_gameDbIds[gameId]));
     QMutexLocker locker(&m_connMutex);
     duckdb_result r;
     bool ok = m_conn && (duckdb_query(m_conn, sql.toUtf8().constData(), &r) != DuckDBError);
@@ -987,6 +1044,3 @@ bool DuckDbDatabase::replace(GameId gameId, GameX& game)
     if (ok) { m_headerCache.remove(gameId); m_moveCache.clear(); m_fenMatchCache.clear(); }
     return ok;
 }
-
-
-
