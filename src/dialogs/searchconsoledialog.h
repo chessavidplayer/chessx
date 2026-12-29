@@ -46,8 +46,10 @@ private:
     QLineEdit* m_eventEdit;
     QLineEdit* m_ecoFromEdit;
     QLineEdit* m_ecoToEdit;
-    QSpinBox* m_minEloSpin;
-    QSpinBox* m_maxEloSpin;
+    QSpinBox* m_minWhiteEloSpin = nullptr;
+    QSpinBox* m_maxWhiteEloSpin = nullptr;
+    QSpinBox* m_minBlackEloSpin = nullptr;
+    QSpinBox* m_maxBlackEloSpin = nullptr;
     QSpinBox* m_minYearSpin;
     QSpinBox* m_maxYearSpin;
     QCheckBox* m_resWhiteCheck;
