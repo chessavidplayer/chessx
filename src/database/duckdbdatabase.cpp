@@ -629,14 +629,23 @@ QSet<GameId> DuckDbDatabase::searchPattern(const PatternQuery& query, volatile b
         whereClauses << QStringLiteral("UPPER(eco) <= %1").arg(sqlLiteral(query.ecoTo.trimmed().toUpper()));
     }
 
-    if (query.minElo > 0)
+        if (query.minWhiteElo > 0)
     {
-        whereClauses << QStringLiteral("GREATEST(COALESCE(white_rating, 0), COALESCE(black_rating, 0)) >= %1").arg(query.minElo);
+        whereClauses << QStringLiteral("COALESCE(white_rating, 0) >= %1").arg(query.minWhiteElo);
     }
-    if (query.maxElo > 0)
+    if (query.maxWhiteElo > 0)
     {
-        whereClauses << QStringLiteral("(COALESCE(white_rating, 0) <= %1 OR COALESCE(black_rating, 0) <= %1)").arg(query.maxElo);
+        whereClauses << QStringLiteral("COALESCE(white_rating, 0) > 0 AND white_rating <= %1").arg(query.maxWhiteElo);
     }
+    if (query.minBlackElo > 0)
+    {
+        whereClauses << QStringLiteral("COALESCE(black_rating, 0) >= %1").arg(query.minBlackElo);
+    }
+    if (query.maxBlackElo > 0)
+    {
+        whereClauses << QStringLiteral("COALESCE(black_rating, 0) > 0 AND black_rating <= %1").arg(query.maxBlackElo);
+    }
+
     if (query.minYear > 0)
     {
         whereClauses << QStringLiteral("EXTRACT(YEAR FROM utc_timestamp) >= %1").arg(query.minYear);
