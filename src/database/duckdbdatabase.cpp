@@ -7,6 +7,7 @@
 #include <QDateTime>
 #include <QDir>
 #include <QDebug>
+#include <QEventLoop>
 #include <QFile>
 #include <QFileInfo>
 #include <QMutexLocker>
@@ -838,13 +839,16 @@ bool DuckDbDatabase::classifyEco()
                 duckdb_destroy_data_chunk(&chunk);
             }
             duckdb_destroy_result(&res);
-            if (updates.size() >= 10000 || offset + batchSize >= total) {
+                        if (updates.size() >= 10000 || offset + batchSize >= total) {
+                duckdb_query(m_conn, "BEGIN TRANSACTION;", &r); duckdb_destroy_result(&r);
                 for (const auto& u : updates) {
                     QString sq = QString("UPDATE games SET eco=%1 WHERE id=%2;").arg(sqlLiteral(u.second)).arg(u.first);
                     duckdb_query(m_conn, sq.toUtf8().constData(), &r); duckdb_destroy_result(&r);
                 }
+                duckdb_query(m_conn, "COMMIT;", &r); duckdb_destroy_result(&r);
                 updates.clear();
             }
+
         }
         ok = !progress.wasCanceled();
     });
