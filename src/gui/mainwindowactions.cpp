@@ -97,11 +97,23 @@
 
 void MainWindow::slotFileNew()
 {
+    QString selectedFilter;
     QString file = QFileDialog::getSaveFileName(this, tr("New database"),
-                   AppSettings->value("/General/DefaultDataPath").toString(),
-                   tr("PGN database (*.pgn)"));
+                                                AppSettings->value("/General/DefaultDataPath").toString(),
+                                                tr("PGN database (*.pgn);;DuckDB database (*.duckdb)"),
+                                                &selectedFilter);
     if(file.isEmpty())
     {
+        return;
+    }
+    if(selectedFilter.contains("*.duckdb") || file.endsWith(".duckdb", Qt::CaseInsensitive))
+    {
+        if(!file.endsWith(".duckdb", Qt::CaseInsensitive))
+        {
+            file += ".duckdb";
+        }
+        QFile::remove(file);
+        openDatabase(file);
         return;
     }
     if(!file.endsWith(".pgn", Qt::CaseInsensitive))
