@@ -270,7 +270,12 @@ const QHash<QString, QString>& DuckDbDatabase::ensureGameHeaders(GameId gameId) 
         if (!whiteTitle.isEmpty()) tags.insert(QStringLiteral("WhiteTitle"), whiteTitle);
         if (!blackTitle.isEmpty()) tags.insert(QStringLiteral("BlackTitle"), blackTitle);
         tags.insert(TagNameResult, result.isEmpty() ? QStringLiteral("*") : result);
-        if (plyCount > 0) tags.insert(TagNamePlyCount, QString::number(plyCount));
+        if (plyCount > 0)
+{
+        tags.insert(TagNamePlyCount, QString::number(plyCount));
+        tags.insert(TagNameLength, QString::number((plyCount + 1) / 2));
+}
+
         if (!dateStr.isEmpty()) tags.insert(TagNameDate, dateStr);
     }
     duckdb_destroy_result(&res);
@@ -331,7 +336,7 @@ void DuckDbDatabase::loadGameMoves(GameId gameId, GameX& game)
         }
     }
 
-        int dbId = m_gameDbIds.at(static_cast<int>(gameId));
+    int dbId = m_gameDbIds.at(static_cast<int>(gameId));
     QString sql = QString("SELECT to_pgn(movedata) FROM games WHERE id = %1;").arg(dbId);
 
     duckdb_result res;
@@ -360,6 +365,20 @@ void DuckDbDatabase::loadGameMoves(GameId gameId, GameX& game)
         }
     }
     duckdb_destroy_result(&res);
+
+    QString eco = m_headerCache.value(gameId).value(TagNameECO);
+    if (eco.isEmpty())
+    {
+        eco = game.ecoClassify().left(3);
+        if (!eco.isEmpty())
+        {
+            m_headerCache[gameId].insert(TagNameECO, eco);
+        }
+    }
+    if (!eco.isEmpty())
+    {
+        game.setTag(TagNameECO, eco);
+    }
 }
 
 int DuckDbDatabase::findPosition(GameId index, const BoardX& position)
