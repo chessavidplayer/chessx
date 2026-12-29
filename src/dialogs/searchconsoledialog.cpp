@@ -129,14 +129,23 @@ SearchConsoleDialog::SearchConsoleDialog(const BoardX& currentBoard, QWidget* pa
     ecoRow->addWidget(new QLabel(tr("to"), dataTab));
     ecoRow->addWidget(m_ecoToEdit);
 
-    m_minEloSpin = new QSpinBox(dataTab);
-    m_maxEloSpin = new QSpinBox(dataTab);
-    m_minEloSpin->setRange(0, 4000);
-    m_maxEloSpin->setRange(0, 4000);
-    auto* eloRow = new QHBoxLayout();
-    eloRow->addWidget(m_minEloSpin);
-    eloRow->addWidget(new QLabel(tr("to"), dataTab));
-    eloRow->addWidget(m_maxEloSpin);
+m_minWhiteEloSpin = new QSpinBox(dataTab);
+m_maxWhiteEloSpin = new QSpinBox(dataTab);
+m_minWhiteEloSpin->setRange(0, 4000);
+m_maxWhiteEloSpin->setRange(0, 4000);
+auto* whiteEloRow = new QHBoxLayout();
+whiteEloRow->addWidget(m_minWhiteEloSpin);
+whiteEloRow->addWidget(new QLabel(tr("to"), dataTab));
+whiteEloRow->addWidget(m_maxWhiteEloSpin);
+
+m_minBlackEloSpin = new QSpinBox(dataTab);
+m_maxBlackEloSpin = new QSpinBox(dataTab);
+m_minBlackEloSpin->setRange(0, 4000);
+m_maxBlackEloSpin->setRange(0, 4000);
+auto* blackEloRow = new QHBoxLayout();
+blackEloRow->addWidget(m_minBlackEloSpin);
+blackEloRow->addWidget(new QLabel(tr("to"), dataTab));
+blackEloRow->addWidget(m_maxBlackEloSpin);
 
     m_minYearSpin = new QSpinBox(dataTab);
     m_maxYearSpin = new QSpinBox(dataTab);
@@ -166,7 +175,8 @@ SearchConsoleDialog::SearchConsoleDialog(const BoardX& currentBoard, QWidget* pa
     dataForm->addRow(QString(), m_ignoreColorsCheck);
     dataForm->addRow(tr("Event:"), m_eventEdit);
     dataForm->addRow(tr("ECO:"), ecoRow);
-    dataForm->addRow(tr("Elo:"), eloRow);
+    dataForm->addRow(tr("White Elo:"), whiteEloRow);
+    dataForm->addRow(tr("Black Elo:"), blackEloRow);
     dataForm->addRow(tr("Year:"), yearRow);
     dataForm->addRow(tr("Result:"), resRow);
     tabs->addTab(dataTab, tr("Game Data"));
@@ -346,8 +356,10 @@ PatternQuery SearchConsoleDialog::query() const
     q.eventName = m_eventEdit->text().trimmed();
     q.ecoFrom = m_ecoFromEdit->text().trimmed();
     q.ecoTo = m_ecoToEdit->text().trimmed();
-    q.minElo = m_minEloSpin->value();
-    q.maxElo = m_maxEloSpin->value();
+    q.minWhiteElo = m_minWhiteEloSpin->value();
+    q.maxWhiteElo = m_maxWhiteEloSpin->value();
+    q.minBlackElo = m_minBlackEloSpin->value();
+    q.maxBlackElo = m_maxBlackEloSpin->value();
     q.minYear = m_minYearSpin->value();
     q.maxYear = m_maxYearSpin->value();
     q.resWhiteWin = m_resWhiteCheck->isChecked();
