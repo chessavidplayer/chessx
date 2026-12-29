@@ -26,6 +26,7 @@
 #include "databasetagdialog.h"
 #include "dlgsavebook.h"
 #include "downloadmanager.h"
+#include "duckdbdatabase.h"
 #include "duplicatesearch.h"
 #include "ecolistwidget.h"
 #include "editaction.h"
@@ -4612,6 +4613,27 @@ void MainWindow::slotSearchConsole()
         m_gameList->executeSearch(new PatternSearch(database(), dlg.query()), FilterOperator(dlg.searchOperator()));
     }
 }
+
+void MainWindow::slotDatabaseClassifyEco()
+{
+    if (auto* ddb = qobject_cast<DuckDbDatabase*>(database()))
+    {
+        if (ddb->classifyEco())
+        {
+            m_gameList->updateFilter();
+            MessageDialog::information(tr("ECO classification saved to DuckDB database."));
+        }
+        else
+        {
+            MessageDialog::warning(tr("Failed to classify ECO codes. Make sure the database is not open in another program."));
+        }
+    }
+    else
+    {
+        MessageDialog::information(tr("This action applies to DuckDB databases."));
+    }
+}
+
 
 
 
