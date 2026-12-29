@@ -793,8 +793,12 @@ bool DuckDbDatabase::classifyEco()
     if (!m_conn || m_gameDbIds.isEmpty()) return false;
 
     duckdb_result r;
-    duckdb_query(m_conn, "ALTER TABLE games ADD COLUMN IF NOT EXISTS eco VARCHAR;", &r);
+    if (duckdb_query(m_conn, "ALTER TABLE games ADD COLUMN IF NOT EXISTS eco VARCHAR;", &r) == DuckDBError)
+{
     duckdb_destroy_result(&r);
+    return false;
+}
+duckdb_destroy_result(&r);
 
     const int total = m_gameDbIds.size();
     QProgressDialog progress(tr("Classifying ECO codes..."), tr("Cancel"), 0, total, nullptr);
@@ -805,7 +809,7 @@ bool DuckDbDatabase::classifyEco()
         QVector<QPair<int, QString>> updates;
     updates.reserve(total);
 
-    const int batchSize = 5000;
+    const int batchSize = 500;
     for (int offset = 0; offset < total; offset += batchSize)
     {
         if (progress.wasCanceled()) break;
