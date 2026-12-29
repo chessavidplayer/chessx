@@ -37,6 +37,7 @@ public:
     int findPosition(GameId index, const BoardX& position) override;
     void findPosition(const BoardX& position, PositionSearchOptions options, const QList<GameId>& games, QList<MoveId>& output, QMap<Move, MoveData>& stats) override;
     QSet<GameId> searchPattern(const PatternQuery& query, volatile bool& breakFlag);
+    bool classifyEco();
 
     unsigned int getMoveMapForBoard(const BoardX& board, QMap<Move, MoveData>& moves) override;
 
@@ -50,6 +51,7 @@ private:
     };
 
     QString m_filename;
+    bool m_hasEcoColumn = false;
     _duckdb_database* m_db;
     _duckdb_connection* m_conn;
     QVector<int> m_gameDbIds;
