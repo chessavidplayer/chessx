@@ -130,12 +130,19 @@ bool PatternSearch::matchesHeaders(GameId index) const
         if (!m_query.ecoTo.isEmpty() && eco > m_query.ecoTo.trimmed().toUpper()) return false;
     }
 
-    if (m_query.minElo > 0 || m_query.maxElo > 0)
+        if (m_query.minWhiteElo > 0 || m_query.maxWhiteElo > 0 || m_query.minBlackElo > 0 || m_query.maxBlackElo > 0)
     {
-        int wElo = m_database->tagValue(index, TagNameWhiteElo).toInt();
-        int bElo = m_database->tagValue(index, TagNameBlackElo).toInt();
-        if (m_query.minElo > 0 && qMax(wElo, bElo) < m_query.minElo) return false;
-        if (m_query.maxElo > 0 && wElo > m_query.maxElo && bElo > m_query.maxElo) return false;
+        auto parseElo = [](const QString& raw) -> int {
+            QString digits;
+            for (QChar ch : raw) { if (ch.isDigit()) digits.append(ch); }
+            return digits.toInt();
+        };
+        int wElo = parseElo(m_database->tagValue(index, TagNameWhiteElo));
+        int bElo = parseElo(m_database->tagValue(index, TagNameBlackElo));
+        if (m_query.minWhiteElo > 0 && wElo < m_query.minWhiteElo) return false;
+        if (m_query.maxWhiteElo > 0 && (wElo <= 0 || wElo > m_query.maxWhiteElo)) return false;
+        if (m_query.minBlackElo > 0 && bElo < m_query.minBlackElo) return false;
+        if (m_query.maxBlackElo > 0 && (bElo <= 0 || bElo > m_query.maxBlackElo)) return false;
     }
 
     if (m_query.minYear > 0 || m_query.maxYear > 0)
