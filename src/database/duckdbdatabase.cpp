@@ -607,6 +607,14 @@ QSet<GameId> DuckDbDatabase::searchPattern(const PatternQuery& query, volatile b
     {
         whereClauses << QStringLiteral("event ILIKE %1").arg(sqlLiteral(QStringLiteral("%") + query.eventName + QStringLiteral("%")));
     }
+    if (m_hasEcoColumn && !query.ecoFrom.isEmpty())
+    {
+        whereClauses << QStringLiteral("UPPER(eco) >= %1").arg(sqlLiteral(query.ecoFrom.trimmed().toUpper()));
+    }
+    if (m_hasEcoColumn && !query.ecoTo.isEmpty())
+    {
+        whereClauses << QStringLiteral("UPPER(eco) <= %1").arg(sqlLiteral(query.ecoTo.trimmed().toUpper()));
+    }
 
     if (query.minElo > 0)
     {
@@ -678,7 +686,7 @@ QSet<GameId> DuckDbDatabase::searchPattern(const PatternQuery& query, volatile b
         duckdb_destroy_result(&res);
     }
 
-        bool needsMoveVerification = query.hasMaterialFilter() || query.sideToMove != 0 || query.minMove > 1 || query.maxMove < 999 || !query.ecoFrom.isEmpty() || !query.ecoTo.isEmpty();
+            bool needsMoveVerification = query.hasMaterialFilter() || query.sideToMove != 0 || query.minMove > 1 || query.maxMove < 999 || (!m_hasEcoColumn && (!query.ecoFrom.isEmpty() || !query.ecoTo.isEmpty()));
     if (!needsMoveVerification)
     {
         for (GameId gid : candidates)
@@ -688,27 +696,16 @@ QSet<GameId> DuckDbDatabase::searchPattern(const PatternQuery& query, volatile b
         return results;
     }
 
-    PatternQuery noHeaders = query;
-    noHeaders.whiteName.clear();
-    noHeaders.blackName.clear();
-    noHeaders.eventName.clear();
-    noHeaders.minElo = 0;
-    noHeaders.maxElo = 0;
-    noHeaders.minYear = 0;
-    noHeaders.maxYear = 0;
-    noHeaders.resWhiteWin = noHeaders.resDraw = noHeaders.resBlackWin = noHeaders.resOther = true;
-
     for (GameId gid : candidates)
     {
         if (breakFlag) break;
-        // Verify material / move-number / ECO constraints on DuckDB candidates
-        if (!query.ecoFrom.isEmpty() || !query.ecoTo.isEmpty())
+        if (!m_hasEcoColumn && (!query.ecoFrom.isEmpty() || !query.ecoTo.isEmpty()))
         {
             QString eco = tagValue(gid, TagNameECO).trimmed().toUpper();
             if (!query.ecoFrom.isEmpty() && eco < query.ecoFrom.trimmed().toUpper()) continue;
             if (!query.ecoTo.isEmpty() && eco > query.ecoTo.trimmed().toUpper()) continue;
         }
-        if (!query.hasMaterialFilter() && query.minMove <= 1 && query.maxMove >= 999)
+        if (!query.hasMaterialFilter() && query.sideToMove == 0 && query.minMove <= 1 && query.maxMove >= 999)
         {
             results.insert(gid);
             continue;
@@ -740,7 +737,6 @@ QSet<GameId> DuckDbDatabase::searchPattern(const PatternQuery& query, volatile b
                     }
                     if (sideOk && boardOk)
                     {
-                        // Check material counts
                         int wCnt[6] = {0}, bCnt[6] = {0};
                         int wLB = 0, wDB = 0, bLB = 0, bDB = 0;
                         for (int sq = 0; sq < 64; ++sq)
