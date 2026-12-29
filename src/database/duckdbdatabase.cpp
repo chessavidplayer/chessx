@@ -850,11 +850,14 @@ bool DuckDbDatabase::classifyEco()
             }
 
         }
-        ok = !progress.wasCanceled();
-    });
+            duckdb_query(m_conn, "CHECKPOINT;", &r); duckdb_destroy_result(&r);
+            ok = !progress.wasCanceled();
+        });
     QObject::connect(worker, &QThread::finished, &loop, &QEventLoop::quit);
     QObject::connect(worker, &QThread::finished, worker, &QObject::deleteLater);
+    progress.show();
     worker->start();
+
     loop.exec();
     if (ok) parseFile();
     return ok;
