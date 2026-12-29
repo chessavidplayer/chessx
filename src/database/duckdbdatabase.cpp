@@ -963,10 +963,10 @@ bool DuckDbDatabase::undelete(GameId gameId)
     return true;
 }
 
-bool DuckDbDatabase::startTransaction(bool bStart)
+void DuckDbDatabase::startTransaction(bool bStart)
 {
     QMutexLocker locker(&m_connMutex);
-    if (!m_conn) return false;
+    if (!m_conn) return;
     duckdb_result r;
     if (bStart && !m_inTransaction)
     {
@@ -982,7 +982,6 @@ bool DuckDbDatabase::startTransaction(bool bStart)
         locker.unlock();
         parseFile();
     }
-    return true;
 }
 
 bool DuckDbDatabase::appendGame(const GameX& game)
