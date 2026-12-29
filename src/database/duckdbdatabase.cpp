@@ -872,27 +872,7 @@ bool DuckDbDatabase::classifyEco()
     parseFile();
     return true;
 }
-    duckdb_destroy_result(&res);
-        if (!updates.isEmpty())
-    {
-        progress.setLabelText(tr("Saving ECO codes to DuckDB..."));
-        duckdb_query(m_conn, "BEGIN TRANSACTION;", &r);
-        duckdb_destroy_result(&r);
-        for (int i = 0; i < updates.size(); ++i)
-        {
-            if ((i % 2000) == 0) QCoreApplication::processEvents();
-            QString sql = QString("UPDATE games SET eco=%1 WHERE id=%2;").arg(sqlLiteral(updates[i].second)).arg(updates[i].first);
-            duckdb_query(m_conn, sql.toUtf8().constData(), &r);
-            duckdb_destroy_result(&r);
-        }
-        duckdb_query(m_conn, "COMMIT;", &r);
-        duckdb_destroy_result(&r);
-    }
-    locker.unlock();
-    parseFile();
-    return true;
-}
-
+    
 namespace
 {
 QByteArray encodeAixMoveData(const GameX& game, int& outPlyCount)
