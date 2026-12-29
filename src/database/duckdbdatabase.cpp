@@ -171,6 +171,24 @@ bool DuckDbDatabase::parseFile()
     m_headerCache.clear();
     m_fenMatchCache.clear();
     m_moveCache.clear();
+
+    m_hasEcoColumn = false;
+    {
+        duckdb_result infoRes;
+        if (duckdb_query(m_conn, "PRAGMA table_info('games');", &infoRes) != DuckDBError)
+        {
+            for (idx_t r = 0, rows = duckdb_row_count(&infoRes); r < rows; ++r)
+            {
+                if (getStringCell(&infoRes, 1, r).compare(QStringLiteral("eco"), Qt::CaseInsensitive) == 0)
+                {
+                    m_hasEcoColumn = true;
+                    break;
+                }
+            }
+        }
+        duckdb_destroy_result(&infoRes);
+    }
+
     duckdb_result res;
     if (duckdb_query(m_conn, "SELECT id, white, black, CAST(white_rating AS INT), CAST(black_rating AS INT), result, strftime(utc_timestamp, '%Y.%m.%d'), event FROM games ORDER BY id ASC;", &res) == DuckDBError)
     {
@@ -238,8 +256,9 @@ const QHash<QString, QString>& DuckDbDatabase::ensureGameHeaders(GameId gameId) 
     QString sql = QString(
         "SELECT event, site, round, fen, white, black, "
         "white_rating, black_rating, white_title, black_title, "
-        "result, ply_count, strftime(utc_timestamp, '%Y.%m.%d') AS date_str "
-        "FROM games WHERE id = %1;").arg(dbId);
+        "result, ply_count, strftime(utc_timestamp, '%Y.%m.%d') AS date_str%1 "
+        "FROM games WHERE id = %2;")
+        .arg(m_hasEcoColumn ? QStringLiteral(", eco") : QString(), QString::number(dbId));
 
     QHash<QString, QString> tags;
     duckdb_result res;
@@ -271,12 +290,17 @@ const QHash<QString, QString>& DuckDbDatabase::ensureGameHeaders(GameId gameId) 
         if (!blackTitle.isEmpty()) tags.insert(QStringLiteral("BlackTitle"), blackTitle);
         tags.insert(TagNameResult, result.isEmpty() ? QStringLiteral("*") : result);
         if (plyCount > 0)
-{
-        tags.insert(TagNamePlyCount, QString::number(plyCount));
-        tags.insert(TagNameLength, QString::number((plyCount + 1) / 2));
-}
+        {
+            tags.insert(TagNamePlyCount, QString::number(plyCount));
+            tags.insert(TagNameLength, QString::number((plyCount + 1) / 2));
+        }
 
         if (!dateStr.isEmpty()) tags.insert(TagNameDate, dateStr);
+        if (m_hasEcoColumn)
+        {
+            QString ecoVal = getStringCell(&res, 13, 0);
+            if (!ecoVal.isEmpty()) tags.insert(TagNameECO, ecoVal);
+        }
     }
     duckdb_destroy_result(&res);
 
@@ -741,4 +765,76 @@ QSet<GameId> DuckDbDatabase::searchPattern(const PatternQuery& query, volatile b
     }
     return results;
 }
+
+bool DuckDbDatabase::classifyEco()
+{
+    QString dbPath = m_filename;
+    if (dbPath.isEmpty()) return false;
+
+    QVector<int> idsCopy;
+    {
+        QMutexLocker locker(&m_connMutex);
+        idsCopy = m_gameDbIds;
+    }
+
+    QVector<QPair<int, QString>> updates;
+    updates.reserve(idsCopy.size());
+    for (int i = 0; i < idsCopy.size(); ++i)
+    {
+        GameX g;
+        if (loadGame(static_cast<GameId>(i), g))
+        {
+            QString eco = g.ecoClassify().left(3);
+            if (!eco.isEmpty())
+            {
+                updates.append({idsCopy[i], eco});
+            }
+        }
+    }
+
+    {
+        QMutexLocker locker(&m_connMutex);
+        if (m_conn) { duckdb_disconnect(&m_conn); m_conn = nullptr; }
+        if (m_db) { duckdb_close(&m_db); m_db = nullptr; }
+    }
+
+    duckdb_database rwDb = nullptr;
+    duckdb_connection rwConn = nullptr;
+    duckdb_config cfg;
+    duckdb_create_config(&cfg);
+    duckdb_set_config(cfg, "access_mode", "READ_WRITE");
+    duckdb_set_config(cfg, "allow_unsigned_extensions", "true");
+
+    QString nativePath = QDir::toNativeSeparators(dbPath);
+    bool ok = (duckdb_open_ext(nativePath.toUtf8().constData(), &rwDb, cfg, nullptr) != DuckDBError) &&
+              (duckdb_connect(rwDb, &rwConn) != DuckDBError);
+    duckdb_destroy_config(&cfg);
+
+    if (ok)
+    {
+        duckdb_result r;
+        duckdb_query(rwConn, "ALTER TABLE games ADD COLUMN IF NOT EXISTS eco VARCHAR;", &r);
+        duckdb_destroy_result(&r);
+        duckdb_query(rwConn, "BEGIN TRANSACTION;", &r);
+        duckdb_destroy_result(&r);
+
+        for (const auto& pair : updates)
+        {
+            QString sql = QString("UPDATE games SET eco = %1 WHERE id = %2;").arg(sqlLiteral(pair.second)).arg(pair.first);
+            duckdb_query(rwConn, sql.toUtf8().constData(), &r);
+            duckdb_destroy_result(&r);
+        }
+
+        duckdb_query(rwConn, "COMMIT;", &r);
+        duckdb_destroy_result(&r);
+    }
+
+    if (rwConn) duckdb_disconnect(&rwConn);
+    if (rwDb) duckdb_close(&rwDb);
+
+    open(dbPath, true);
+    parseFile();
+    return ok;
+}
+
 
