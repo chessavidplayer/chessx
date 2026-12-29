@@ -174,10 +174,7 @@ bool DuckDbDatabase::open(const QString& filename, bool)
         &tblRes);
     duckdb_destroy_result(&tblRes);
 
-    return true;
-}
-
-    return true;
+   return true;
 }
 
 bool DuckDbDatabase::parseFile()
