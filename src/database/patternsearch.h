@@ -31,8 +31,10 @@ struct PatternQuery
     QString eventName;
     QString ecoFrom;
     QString ecoTo;
-    int minElo = 0;
-    int maxElo = 0;
+    int minWhiteElo = 0;
+    int maxWhiteElo = 0;
+    int minBlackElo = 0;
+    int maxBlackElo = 0;
     int minYear = 0;
     int maxYear = 0;
     bool resWhiteWin = true;
