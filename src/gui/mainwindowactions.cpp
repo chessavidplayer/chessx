@@ -241,7 +241,7 @@ bool MainWindow::closeDatabaseInfo(DatabaseInfo* aboutToClose, bool dontAsk)
     // Don't remove Clipboard
     if(!aboutToClose->isClipboard() && aboutToClose->IsLoaded())
     {
-        if(dontAsk || QuerySaveDatabase(aboutToClose))
+          if(QuerySaveDatabase(aboutToClose))
         {
             autoGroup->untrigger();
 
