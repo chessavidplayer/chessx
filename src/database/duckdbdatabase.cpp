@@ -9,6 +9,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QMutexLocker>
+#include <QProgressDialog>
 #include <QTextStream>
 #include <QRegularExpression>
 
@@ -788,73 +789,74 @@ QSet<GameId> DuckDbDatabase::searchPattern(const PatternQuery& query, volatile b
 
 bool DuckDbDatabase::classifyEco()
 {
-    QString dbPath = m_filename;
-    if (dbPath.isEmpty()) return false;
+    QMutexLocker locker(&m_connMutex);
+    if (!m_conn || m_gameDbIds.isEmpty()) return false;
 
-    QVector<int> idsCopy;
+    duckdb_result r;
+    duckdb_query(m_conn, "ALTER TABLE games ADD COLUMN IF NOT EXISTS eco VARCHAR;", &r);
+    duckdb_destroy_result(&r);
+
+    QProgressDialog progress(tr("Classifying ECO codes..."), tr("Cancel"), 0, m_gameDbIds.size(), nullptr);
+    progress.setWindowModality(Qt::ApplicationModal);
+    progress.setMinimumDuration(200);
+
+    duckdb_result res;
+    if (duckdb_query(m_conn, "SELECT id, to_pgn(movedata) FROM games WHERE eco IS NULL OR eco = '';", &res) == DuckDBError)
     {
-        QMutexLocker locker(&m_connMutex);
-        idsCopy = m_gameDbIds;
+        duckdb_destroy_result(&res);
+        return false;
     }
 
     QVector<QPair<int, QString>> updates;
-    updates.reserve(idsCopy.size());
-    for (int i = 0; i < idsCopy.size(); ++i)
+    int processed = 0;
+        while (duckdb_data_chunk chunk = duckdb_fetch_chunk(res))
     {
-        GameX g;
-        if (loadGame(static_cast<GameId>(i), g))
+        idx_t n = duckdb_data_chunk_get_size(chunk);
+        int* ids = static_cast<int*>(duckdb_vector_get_data(duckdb_data_chunk_get_vector(chunk, 0)));
+        duckdb_vector pgnVec = duckdb_data_chunk_get_vector(chunk, 1);
+        for (idx_t row = 0; row < n; ++row)
         {
-            QString eco = g.ecoClassify().left(3);
-            if (!eco.isEmpty())
+            if (progress.wasCanceled()) break;
+            if ((++processed % 500) == 0) { progress.setValue(processed); QCoreApplication::processEvents(); }
+                        if (!duckdb_validity_row_is_valid(duckdb_vector_get_validity(pgnVec), row)) continue;
+            duckdb_string_t s = static_cast<duckdb_string_t*>(duckdb_vector_get_data(pgnVec))[row];
+            QString pgn = QString::fromUtf8(duckdb_string_t_data(&s), static_cast<int>(duckdb_string_t_length(s)));
+            GameX g;
+            int plies = 0;
+            for (const QString& rawTok : pgn.split(QLatin1Char(' '), Qt::SkipEmptyParts))
             {
-                updates.append({idsCopy[i], eco});
+                            QString tok = rawTok;
+                int dotPos = tok.lastIndexOf(QLatin1Char('.'));
+                if (dotPos >= 0) tok = tok.mid(dotPos + 1);
+                if (tok.isEmpty() || tok == QStringLiteral("1-0") || tok == QStringLiteral("0-1") || tok == QStringLiteral("1/2-1/2") || tok == QStringLiteral("*")) continue;
+                g.dbAddSanMove(tok, QString());
+                if (++plies >= 36) break;
             }
+            QString eco = g.ecoClassify().left(3);
+            if (!eco.isEmpty()) updates.append({ids[row], eco});
         }
+        duckdb_destroy_data_chunk(&chunk);
+        if (progress.wasCanceled()) break;
     }
-
+    duckdb_destroy_result(&res);
+        if (!updates.isEmpty())
     {
-        QMutexLocker locker(&m_connMutex);
-        if (m_conn) { duckdb_disconnect(&m_conn); m_conn = nullptr; }
-        if (m_db) { duckdb_close(&m_db); m_db = nullptr; }
-    }
-
-    duckdb_database rwDb = nullptr;
-    duckdb_connection rwConn = nullptr;
-    duckdb_config cfg;
-    duckdb_create_config(&cfg);
-    duckdb_set_config(cfg, "access_mode", "READ_WRITE");
-    duckdb_set_config(cfg, "allow_unsigned_extensions", "true");
-
-    QString nativePath = QDir::toNativeSeparators(dbPath);
-    bool ok = (duckdb_open_ext(nativePath.toUtf8().constData(), &rwDb, cfg, nullptr) != DuckDBError) &&
-              (duckdb_connect(rwDb, &rwConn) != DuckDBError);
-    duckdb_destroy_config(&cfg);
-
-    if (ok)
-    {
-        duckdb_result r;
-        duckdb_query(rwConn, "ALTER TABLE games ADD COLUMN IF NOT EXISTS eco VARCHAR;", &r);
+        progress.setLabelText(tr("Saving ECO codes to DuckDB..."));
+        duckdb_query(m_conn, "BEGIN TRANSACTION;", &r);
         duckdb_destroy_result(&r);
-        duckdb_query(rwConn, "BEGIN TRANSACTION;", &r);
-        duckdb_destroy_result(&r);
-
-        for (const auto& pair : updates)
+        for (int i = 0; i < updates.size(); ++i)
         {
-            QString sql = QString("UPDATE games SET eco = %1 WHERE id = %2;").arg(sqlLiteral(pair.second)).arg(pair.first);
-            duckdb_query(rwConn, sql.toUtf8().constData(), &r);
+            if ((i % 2000) == 0) QCoreApplication::processEvents();
+            QString sql = QString("UPDATE games SET eco=%1 WHERE id=%2;").arg(sqlLiteral(updates[i].second)).arg(updates[i].first);
+            duckdb_query(m_conn, sql.toUtf8().constData(), &r);
             duckdb_destroy_result(&r);
         }
-
-        duckdb_query(rwConn, "COMMIT;", &r);
+        duckdb_query(m_conn, "COMMIT;", &r);
         duckdb_destroy_result(&r);
     }
-
-    if (rwConn) duckdb_disconnect(&rwConn);
-    if (rwDb) duckdb_close(&rwDb);
-
-    open(dbPath, true);
+    locker.unlock();
     parseFile();
-    return ok;
+    return true;
 }
 
 namespace
