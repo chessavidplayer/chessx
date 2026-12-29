@@ -29,7 +29,7 @@ SearchConsoleDialog::SearchConsoleDialog(const BoardX& currentBoard, QWidget* pa
     auto* tabs = new QTabWidget(this);
     mainLayout->addWidget(tabs);
 
-    // --- TAB 1: Pattern & Partial Board ---
+        // --- TAB 1: Pattern & Partial Board ---
     auto* patternTab = new QWidget(this);
     auto* patLayout = new QHBoxLayout(patternTab);
 
@@ -45,13 +45,14 @@ SearchConsoleDialog::SearchConsoleDialog(const BoardX& currentBoard, QWidget* pa
 
     auto* rightPanel = new QVBoxLayout();
     auto* paletteGrid = new QGridLayout();
+    auto* btnGroup = new QButtonGroup(this);
+    btnGroup->setExclusive(true);
+
     const_cast<BoardTheme&>(m_boardView->theme()).setSize(QSize(36, 36));
     for (int piece = WhiteKing; piece <= BlackPawn; ++piece)
-    
     {
         auto* btn = new QToolButton(patternTab);
         btn->setCheckable(true);
-        btn->setAutoExclusive(true);
         btn->setFixedSize(36, 36);
         btn->setIconSize(QSize(28, 28));
         btn->setStyleSheet(QStringLiteral("QToolButton { background-color: lightgray; } QToolButton:checked { background-color: yellow; }"));
@@ -60,17 +61,32 @@ SearchConsoleDialog::SearchConsoleDialog(const BoardX& currentBoard, QWidget* pa
         {
             btn->setIcon(QIcon(pm));
         }
+        btnGroup->addButton(btn);
         paletteGrid->addWidget(btn, (piece - 1) % 6, piece >= BlackKing ? 1 : 0);
-        connect(btn, &QToolButton::clicked, this, [this, piece]() { m_selectedPiece = static_cast<Piece>(piece); });
+        connect(btn, &QToolButton::clicked, this, [this, piece]() {
+            m_emptyMode = false;
+            m_selectedPiece = static_cast<Piece>(piece);
+        });
     }
     rightPanel->addLayout(paletteGrid);
+
+    auto* btnEmptySq = new QToolButton(patternTab);
+    btnEmptySq->setText(tr("Empty Square (X)"));
+    btnEmptySq->setCheckable(true);
+    btnEmptySq->setStyleSheet(QStringLiteral("QToolButton { background-color: lightgray; padding: 4px; } QToolButton:checked { background-color: yellow; }"));
+    btnGroup->addButton(btnEmptySq);
+    rightPanel->addWidget(btnEmptySq);
+    connect(btnEmptySq, &QToolButton::clicked, this, [this]() {
+        m_emptyMode = true;
+        m_selectedPiece = Empty;
+    });
 
     auto* btnClear = new QPushButton(tr("Clear Board (All Squares Empty)"), patternTab);
     auto* btnCopyCur = new QPushButton(tr("Copy Current Board"), patternTab);
     rightPanel->addWidget(btnClear);
     rightPanel->addWidget(btnCopyCur);
 
-    auto* hintLabel = new QLabel(tr("Left-click: place/toggle piece\nRight-click: toggle opposite color\nMiddle-click: mark square must-be-empty"), patternTab);
+    auto* hintLabel = new QLabel(tr("Select a piece or 'Empty Square (X)', then click board squares to place/toggle."), patternTab);
     hintLabel->setWordWrap(true);
     rightPanel->addWidget(hintLabel);
 
@@ -94,7 +110,8 @@ SearchConsoleDialog::SearchConsoleDialog(const BoardX& currentBoard, QWidget* pa
     rightPanel->addStretch();
     patLayout->addLayout(rightPanel);
     tabs->addTab(patternTab, tr("Pattern & Board"));
-        // --- TAB 2: Game Data ---
+        
+    // --- TAB 2: Game Data ---
     auto* dataTab = new QWidget(this);
     auto* dataForm = new QFormLayout(dataTab);
     m_whiteEdit = new QLineEdit(dataTab);
