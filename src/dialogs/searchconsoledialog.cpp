@@ -2,6 +2,7 @@
 #include "boardsetuptoolbutton.h"
 #include "boardview.h"
 #include "filter.h"
+#include <QButtonGroup>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDialogButtonBox>
