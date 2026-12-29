@@ -256,11 +256,12 @@ void SearchConsoleDialog::slotSelectPiece(Piece p)
 void SearchConsoleDialog::slotSquareClicked(Square s, int button)
 {
     BoardX b = m_boardView->board();
-    if (button & Qt::MiddleButton)
+    if ((button & Qt::MiddleButton) || ((button & Qt::LeftButton) && m_emptyMode))
     {
         b.setAt(s, Empty);
         m_mustBeEmpty[s] = !m_mustBeEmpty[s];
         m_boardView->setBoard(b);
+        m_boardView->setSquareAnnotation(s, m_mustBeEmpty[s] ? QStringLiteral("X") : QString());
         return;
     }
 
@@ -278,6 +279,7 @@ void SearchConsoleDialog::slotSquareClicked(Square s, int button)
     }
 
     m_mustBeEmpty[s] = false;
+    m_boardView->setSquareAnnotation(s, QString());
     b.setAt(s, b.pieceAt(s) == p ? Empty : p);
     m_boardView->setBoard(b);
 }
