@@ -38,7 +38,7 @@ public:
     bool appendGame(const GameX& game) override;
     bool remove(GameId gameId) override;
     bool undelete(GameId gameId) override;
-    bool startTransaction(bool bStart) override;
+    void startTransaction(bool bStart) override;
     int findPosition(GameId index, const BoardX& position) override;
     void findPosition(const BoardX& position, PositionSearchOptions options, const QList<GameId>& games, QList<MoveId>& output, QMap<Move, MoveData>& stats) override;
     QSet<GameId> searchPattern(const PatternQuery& query, volatile bool& breakFlag);
