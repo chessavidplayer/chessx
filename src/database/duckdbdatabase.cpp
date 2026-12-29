@@ -2,6 +2,7 @@
 #include "duckdb.h"
 #include "tags.h"
 #include "patternsearch.h"
+#include <QApplication>
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
@@ -11,6 +12,7 @@
 #include <QMutexLocker>
 #include <QProgressDialog>
 #include <QTextStream>
+#include <QThread>
 #include <QRegularExpression>
 
 using namespace chessx;
@@ -789,92 +791,69 @@ QSet<GameId> DuckDbDatabase::searchPattern(const PatternQuery& query, volatile b
 
 bool DuckDbDatabase::classifyEco()
 {
-    QMutexLocker locker(&m_connMutex);
     if (!m_conn || m_gameDbIds.isEmpty()) return false;
-
-    duckdb_result r;
-    if (duckdb_query(m_conn, "ALTER TABLE games ADD COLUMN IF NOT EXISTS eco VARCHAR;", &r) == DuckDBError)
-{
-    duckdb_destroy_result(&r);
-    return false;
-}
-duckdb_destroy_result(&r);
-
     const int total = m_gameDbIds.size();
-    QProgressDialog progress(tr("Classifying ECO codes..."), tr("Cancel"), 0, total, nullptr);
-    progress.setWindowModality(Qt::ApplicationModal);
+    QProgressDialog progress(tr("Classifying ECO codes..."), tr("Cancel"), 0, total, QApplication::activeWindow());
+    progress.setWindowModality(Qt::WindowModal);
     progress.setMinimumDuration(0);
     progress.setValue(0);
-    QCoreApplication::processEvents();
+
+    bool ok = false;
+    QEventLoop loop;
+    QThread* worker = QThread::create([this, total, &ok, &progress]() {
+        QMutexLocker locker(&m_connMutex);
+        duckdb_result r;
+        if (duckdb_query(m_conn, "ALTER TABLE games ADD COLUMN IF NOT EXISTS eco VARCHAR;", &r) == DuckDBError) { duckdb_destroy_result(&r); return; }
+        duckdb_destroy_result(&r);
         QVector<QPair<int, QString>> updates;
-    updates.reserve(total);
-
-    const int batchSize = 500;
-    for (int offset = 0; offset < total; offset += batchSize)
-    {
-        if (progress.wasCanceled()) break;
-        progress.setValue(offset);
-        QCoreApplication::processEvents();
-
-        int minId = m_gameDbIds[offset];
-        int maxId = m_gameDbIds[qMin(offset + batchSize, total) - 1];
-        QString batchSql = QString("SELECT id, to_pgn(movedata) FROM games WHERE id >= %1 AND id <= %2 AND (eco IS NULL OR eco = '');").arg(minId).arg(maxId);
-        duckdb_result res;
-        if (duckdb_query(m_conn, batchSql.toUtf8().constData(), &res) == DuckDBError) { duckdb_destroy_result(&res); continue; }
-                while (duckdb_data_chunk chunk = duckdb_fetch_chunk(res))
+        updates.reserve(10000);
+        const int batchSize = 500;
+        for (int offset = 0; offset < total; offset += batchSize)
         {
-            idx_t n = duckdb_data_chunk_get_size(chunk);
-            int* ids = static_cast<int*>(duckdb_vector_get_data(duckdb_data_chunk_get_vector(chunk, 0)));
-            duckdb_vector pgnVec = duckdb_data_chunk_get_vector(chunk, 1);
-            for (idx_t row = 0; row < n; ++row)
+            if (progress.wasCanceled()) break;
+            QMetaObject::invokeMethod(&progress, "setValue", Qt::QueuedConnection, Q_ARG(int, offset));
+            int minId = m_gameDbIds[offset];
+            int maxId = m_gameDbIds[qMin(offset + batchSize, total) - 1];
+            QString q = QString("SELECT id, to_pgn(movedata) FROM games WHERE id BETWEEN %1 AND %2 AND (eco IS NULL OR eco = '');").arg(minId).arg(maxId);
+            duckdb_result res;
+            if (duckdb_query(m_conn, q.toUtf8().constData(), &res) == DuckDBError) { duckdb_destroy_result(&res); continue; }
+            while (duckdb_data_chunk chunk = duckdb_fetch_chunk(res))
             {
-                if (!duckdb_validity_row_is_valid(duckdb_vector_get_validity(pgnVec), row)) continue;
-                duckdb_string_t s = static_cast<duckdb_string_t*>(duckdb_vector_get_data(pgnVec))[row];
-                QString pgn = QString::fromUtf8(duckdb_string_t_data(&s), static_cast<int>(duckdb_string_t_length(s)));
-                GameX g; int plies = 0;
-                                for (QString tok : pgn.split(QLatin1Char(' '), Qt::SkipEmptyParts)) {
-                    int d = tok.lastIndexOf(QLatin1Char('.')); if (d >= 0) tok = tok.mid(d + 1);
-                    if (tok.isEmpty() || tok == QStringLiteral("1-0") || tok == QStringLiteral("0-1") || tok == QStringLiteral("1/2-1/2") || tok == QStringLiteral("*")) continue;
-                    g.dbAddSanMove(tok, QString()); if (++plies >= 36) break;
+                idx_t n = duckdb_data_chunk_get_size(chunk);
+                auto* ids = static_cast<int*>(duckdb_vector_get_data(duckdb_data_chunk_get_vector(chunk, 0)));
+                auto pgnCol = duckdb_data_chunk_get_vector(chunk, 1);
+                for (idx_t row = 0; row < n; ++row) {
+                                        if (!duckdb_validity_row_is_valid(duckdb_vector_get_validity(pgnCol), row)) continue;
+                    auto* sv = static_cast<duckdb_string_t*>(duckdb_vector_get_data(pgnCol));
+                    QString moves = QString::fromUtf8(duckdb_string_t_data(&sv[row]), static_cast<int>(duckdb_string_t_length(sv[row])));
+                    GameX g; int ply = 0;
+                    for (QString tok : moves.split(' ', Qt::SkipEmptyParts)) {
+                        int d = tok.lastIndexOf('.'); if (d >= 0) tok = tok.mid(d + 1);
+                        if (tok.isEmpty() || tok == QStringLiteral("1-0") || tok == QStringLiteral("0-1") || tok == QStringLiteral("1/2-1/2") || tok == QStringLiteral("*")) continue;
+                        g.dbAddSanMove(tok, QString()); if (++ply >= 36) break;
+                    }
+                    QString eco = g.ecoClassify().left(3);
+                    if (!eco.isEmpty()) updates.append({ids[row], eco});
                 }
-                QString eco = g.ecoClassify().left(3); if (!eco.isEmpty()) updates.append({ids[row], eco});
+                duckdb_destroy_data_chunk(&chunk);
             }
-            duckdb_destroy_data_chunk(&chunk);
-        }
-        duckdb_destroy_result(&res);
-    }
-
-        if (!updates.isEmpty() && !progress.wasCanceled())
-    {
-        progress.setLabelText(tr("Saving ECO codes to DuckDB..."));
-        progress.setValue(total);
-        QCoreApplication::processEvents();
-
-        duckdb_query(m_conn, "CREATE TEMP TABLE tmp_eco (id INTEGER, eco VARCHAR);", &r);
-        duckdb_destroy_result(&r);
-
-        for (int i = 0; i < updates.size(); i += 2500)
-        {
-            QStringList rows;
-            int end = qMin(i + 2500, updates.size());
-            rows.reserve(end - i);
-            for (int j = i; j < end; ++j)
-            {
-                rows << QString("(%1,%2)").arg(updates[j].first).arg(sqlLiteral(updates[j].second));
+            duckdb_destroy_result(&res);
+            if (updates.size() >= 10000 || offset + batchSize >= total) {
+                for (const auto& u : updates) {
+                    QString sq = QString("UPDATE games SET eco=%1 WHERE id=%2;").arg(sqlLiteral(u.second)).arg(u.first);
+                    duckdb_query(m_conn, sq.toUtf8().constData(), &r); duckdb_destroy_result(&r);
+                }
+                updates.clear();
             }
-            QString ins = QString("INSERT INTO tmp_eco VALUES %1;").arg(rows.join(QLatin1Char(',')));
-            duckdb_query(m_conn, ins.toUtf8().constData(), &r);
-            duckdb_destroy_result(&r);
         }
-
-        duckdb_query(m_conn, "UPDATE games SET eco = tmp_eco.eco FROM tmp_eco WHERE games.id = tmp_eco.id;", &r);
-        duckdb_destroy_result(&r);
-        duckdb_query(m_conn, "DROP TABLE tmp_eco;", &r);
-        duckdb_destroy_result(&r);
-    }
-    locker.unlock();
-    parseFile();
-    return true;
+        ok = !progress.wasCanceled();
+    });
+    QObject::connect(worker, &QThread::finished, &loop, &QEventLoop::quit);
+    QObject::connect(worker, &QThread::finished, worker, &QObject::deleteLater);
+    worker->start();
+    loop.exec();
+    if (ok) parseFile();
+    return ok;
 }
     
 namespace
