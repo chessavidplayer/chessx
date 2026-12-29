@@ -237,7 +237,7 @@ void SearchConsoleDialog::slotClearBoard()
     for (int i = 0; i < 64; ++i)
     {
         m_mustBeEmpty[i] = false;
-        m_boardView->setSquareAnnotation(static_cast<Square>(i), QString());
+        
     }
 }
 
@@ -247,7 +247,7 @@ void SearchConsoleDialog::slotCopyCurrentBoard()
     for (int i = 0; i < 64; ++i)
     {
         m_mustBeEmpty[i] = false;
-        m_boardView->setSquareAnnotation(static_cast<Square>(i), QString());
+        
     }
 }
 
@@ -264,7 +264,6 @@ void SearchConsoleDialog::slotSquareClicked(Square s, int button)
         b.setAt(s, Empty);
         m_mustBeEmpty[s] = !m_mustBeEmpty[s];
         m_boardView->setBoard(b);
-        m_boardView->setSquareAnnotation(s, m_mustBeEmpty[s] ? QStringLiteral("X") : QString());
         return;
     }
 
@@ -282,7 +281,6 @@ void SearchConsoleDialog::slotSquareClicked(Square s, int button)
     }
 
     m_mustBeEmpty[s] = false;
-    m_boardView->setSquareAnnotation(s, QString());
     b.setAt(s, b.pieceAt(s) == p ? Empty : p);
     m_boardView->setBoard(b);
 }
