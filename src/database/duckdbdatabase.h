@@ -23,7 +23,7 @@ public:
     bool parseFile() override;
     void close();
 
-    bool isReadOnly() const override { return true; }
+    bool isReadOnly() const override { return false; }
     QString filename() const override { return m_filename; }
     quint64 count() const override { return static_cast<quint64>(m_gameDbIds.size()); }
 
@@ -34,6 +34,10 @@ public:
 
     bool loadGame(GameId gameId, GameX& game) override;
     void loadGameMoves(GameId gameId, GameX& game) override;
+    bool replace(GameId gameId, GameX& game) override;
+    bool appendGame(const GameX& game) override;
+    bool remove(GameId gameId) override;
+    bool undelete(GameId gameId) override;
     int findPosition(GameId index, const BoardX& position) override;
     void findPosition(const BoardX& position, PositionSearchOptions options, const QList<GameId>& games, QList<MoveId>& output, QMap<Move, MoveData>& stats) override;
     QSet<GameId> searchPattern(const PatternQuery& query, volatile bool& breakFlag);
