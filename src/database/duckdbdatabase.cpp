@@ -392,8 +392,7 @@ void DuckDbDatabase::loadGameMoves(GameId gameId, GameX& game)
     if (duckdb_query(m_conn, sql.toUtf8().constData(), &res) != DuckDBError && duckdb_row_count(&res) > 0)
     {
         QString pgnMoves = getStringCell(&res, 0, 0);
-        const QStringList tokens = pgnMoves.split(QRegularExpression(QStringLiteral("\\s+")), Qt::SkipEmptyParts);
-        for (const QString& rawTok : tokens)
+        for (const QString& rawTok : pgnMoves.split(QLatin1Char(' '), Qt::SkipEmptyParts))
         {
             QString tok = rawTok;
             int dotPos = tok.lastIndexOf(QLatin1Char('.'));
@@ -406,11 +405,7 @@ void DuckDbDatabase::loadGameMoves(GameId gameId, GameX& game)
             {
                 continue;
             }
-            Move m = game.board().parseMove(tok);
-            if (m.isLegal())
-            {
-                game.addMove(m);
-            }
+            game.dbAddSanMove(tok, QString());
         }
     }
     duckdb_destroy_result(&res);
