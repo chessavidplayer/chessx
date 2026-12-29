@@ -4620,7 +4620,7 @@ void MainWindow::slotDatabaseClassifyEco()
     {
         if (ddb->classifyEco())
         {
-            m_gameList->updateFilter();
+            m_gameList->viewport()->update();
             MessageDialog::information(tr("ECO classification saved to DuckDB database."));
         }
         else
@@ -4633,7 +4633,3 @@ void MainWindow::slotDatabaseClassifyEco()
         MessageDialog::information(tr("This action applies to DuckDB databases."));
     }
 }
-
-
-
-
