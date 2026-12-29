@@ -231,6 +231,19 @@ SearchConsoleDialog::SearchConsoleDialog(const BoardX& currentBoard, QWidget* pa
     connect(m_boardView, &BoardView::pieceDropped, this, &SearchConsoleDialog::slotSquareDropped);
     connect(m_boardView, &BoardView::moveMade, this, [this](Square f, Square t, int) { slotMovePiece(f, t); });
 }
+static void applyMustBeEmptyHighlights(BoardX& b, const bool mustBeEmpty[64])
+{
+    QStringList marks;
+    for (int sq = 0; sq < 64; ++sq)
+    {
+        if (mustBeEmpty[sq])
+        {
+            marks << (QStringLiteral("R") + strSquare(static_cast<Square>(sq)));
+        }
+    }
+    b.setSquareAnnotation(marks.join(QLatin1Char(',')));
+}
+
 void SearchConsoleDialog::slotClearBoard()
 {
     m_boardView->setBoard(BoardX());
@@ -263,6 +276,7 @@ void SearchConsoleDialog::slotSquareClicked(Square s, int button)
     {
         b.setAt(s, Empty);
         m_mustBeEmpty[s] = !m_mustBeEmpty[s];
+        applyMustBeEmptyHighlights(b, m_mustBeEmpty);
         m_boardView->setBoard(b);
         return;
     }
@@ -282,6 +296,7 @@ void SearchConsoleDialog::slotSquareClicked(Square s, int button)
 
     m_mustBeEmpty[s] = false;
     b.setAt(s, b.pieceAt(s) == p ? Empty : p);
+    applyMustBeEmptyHighlights(b, m_mustBeEmpty);
     m_boardView->setBoard(b);
 }
 
@@ -290,6 +305,7 @@ void SearchConsoleDialog::slotSquareDropped(Square s, Piece p)
     BoardX b = m_boardView->board();
     m_mustBeEmpty[s] = false;
     b.setAt(s, p);
+    applyMustBeEmptyHighlights(b, m_mustBeEmpty);
     m_boardView->setBoard(b);
 }
 
@@ -301,6 +317,7 @@ void SearchConsoleDialog::slotMovePiece(Square from, Square to)
     m_mustBeEmpty[from] = false;
     m_mustBeEmpty[to] = false;
     b.setAt(to, p);
+    applyMustBeEmptyHighlights(b, m_mustBeEmpty);
     m_boardView->setBoard(b);
 }
 
