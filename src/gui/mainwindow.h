@@ -329,6 +329,7 @@ protected:
     /** Find current position */
     void slotSearchBoard();
     void slotSearchConsole();
+    void slotDatabaseClassifyEco();
     /** Receives the signal of a search board operation started */
     void slotBoardSearchStarted();
     /** Receives the signal of a search board operation end */
