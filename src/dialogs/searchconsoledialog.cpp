@@ -238,7 +238,7 @@ static void applyMustBeEmptyHighlights(BoardX& b, const bool mustBeEmpty[64])
     {
         if (mustBeEmpty[sq])
         {
-            marks << (QStringLiteral("R") + strSquare(static_cast<Square>(sq)));
+            marks << QStringLiteral("R%1%2").arg(QChar('a' + (sq % 8))).arg((sq / 8) + 1);
         }
     }
     b.setSquareAnnotation(marks.join(QLatin1Char(',')));
