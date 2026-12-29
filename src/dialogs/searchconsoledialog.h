@@ -32,6 +32,7 @@ private:
     BoardX m_currentBoard;
     BoardView* m_boardView;
     Piece m_selectedPiece = Empty;
+    bool m_emptyMode = false;
     bool m_mustBeEmpty[64] = {false};
 
     QComboBox* m_sideCombo;
