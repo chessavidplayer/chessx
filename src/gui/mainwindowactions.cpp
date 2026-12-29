@@ -3481,8 +3481,8 @@ void MainWindow::copyFromDatabase(int preselect, QList<GameId> gameIndexList)
     {
         if (dbi == m_currentDatabase)
             continue;
-        if (!dbi->isNative())
-            continue;
+        if (!dbi->isNative() && !qobject_cast<DuckDbDatabase*>(dbi->database()))
+         continue;
         db.append(tr("%1. %2 (%3 games)").arg(cc++).arg(dbi->dbName())
                   .arg(dbi->database()->count()));
         targets.append(dbi);
@@ -3515,10 +3515,11 @@ void MainWindow::copyFromDatabase(int preselect, QList<GameId> gameIndexList)
                 dest = new MemoryDatabase();
             }
 
-            if (dest)
-            {
-                int n = 0;
-                switch(dlg->getMode())
+                     if (dest)
+         {
+             DatabaseTransaction dbTrans(dest);
+             int n = 0;
+             switch(dlg->getMode())
                 {
                 case CopyDialog::SingleGame:
                     {
