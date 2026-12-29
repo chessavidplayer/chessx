@@ -236,6 +236,7 @@ void SearchConsoleDialog::slotClearBoard()
     for (int i = 0; i < 64; ++i)
     {
         m_mustBeEmpty[i] = false;
+        m_boardView->setSquareAnnotation(static_cast<Square>(i), QString());
     }
 }
 
@@ -245,6 +246,7 @@ void SearchConsoleDialog::slotCopyCurrentBoard()
     for (int i = 0; i < 64; ++i)
     {
         m_mustBeEmpty[i] = false;
+        m_boardView->setSquareAnnotation(static_cast<Square>(i), QString());
     }
 }
 
