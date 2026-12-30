@@ -65,6 +65,7 @@ OpeningTreeWidget::OpeningTreeWidget(QWidget *parent) :
     ui->OpeningBoardWidget->addWidget(m_openingBoardView, 1);
     m_openingBoardView->configure();
     m_openingBoardView->setEnabled(false);
+    m_openingBoardView->hide();
 }
 
 OpeningTreeWidget::~OpeningTreeWidget()
