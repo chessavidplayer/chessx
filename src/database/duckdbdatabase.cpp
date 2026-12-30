@@ -986,10 +986,15 @@ QString verifiedBlobSql(duckdb_database db, const QString& rawBlobSql)
 {
     if (!db) return QStringLiteral("NULL");
     duckdb_connection tmpConn = nullptr;
-    if (duckdb_connect(db, &tmpConn) == DuckDBError)
-    {
-        return QStringLiteral("NULL");
-    }
+    if (duckdb_connect(db, &tmpConn) == DuckDBError) return QStringLiteral("NULL");
+    QString extFile = QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("aixchess.duckdb_extension"));
+    if (!QFileInfo::exists(extFile)) extFile = QDir::current().filePath(QStringLiteral("aixchess.duckdb_extension"));
+    duckdb_result loadRes;
+    QString loadCmd = QFileInfo::exists(extFile)
+        ? QString("LOAD %1;").arg(sqlLiteral(QDir::toNativeSeparators(extFile)))
+        : QStringLiteral("LOAD aixchess;");
+    duckdb_query(tmpConn, loadCmd.toUtf8().constData(), &loadRes);
+    duckdb_destroy_result(&loadRes);
     QString check = QString("SELECT next_move_at_fen(%1, '8/8/8/8/8/8/8/8 w - - 0 1', 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1');").arg(rawBlobSql);
     duckdb_result res;
     bool valid = (duckdb_query(tmpConn, check.toUtf8().constData(), &res) != DuckDBError);
