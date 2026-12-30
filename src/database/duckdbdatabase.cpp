@@ -360,6 +360,11 @@ QString DuckDbDatabase::tagValue(GameId gameId, const QString& tag) const
 
 QString DuckDbDatabase::tagValue(GameId gameId, TagIndex tag) const
 {
+    QString name = tagName(tag);
+    if (!name.isEmpty())
+    {
+        return ensureGameHeaders(gameId).value(name);
+    }
     return Database::tagValue(gameId, tag);
 }
 
