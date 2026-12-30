@@ -43,6 +43,7 @@ public:
     void findPosition(const BoardX& position, PositionSearchOptions options, const QList<GameId>& games, QList<MoveId>& output, QMap<Move, MoveData>& stats) override;
     QSet<GameId> searchPattern(const PatternQuery& query, volatile bool& breakFlag);
     bool classifyEco();
+    bool compact();
 
     unsigned int getMoveMapForBoard(const BoardX& board, QMap<Move, MoveData>& moves) override;
 
