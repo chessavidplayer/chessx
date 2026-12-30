@@ -993,11 +993,17 @@ bool DuckDbDatabase::appendGame(const GameX& game)
              QString::number(plyCount), game.tag(TagNameFEN).trimmed().isEmpty() ? QStringLiteral("NULL") : sqlLiteral(game.tag(TagNameFEN).trimmed()), sqlLiteral(eco), blobSql);
     QMutexLocker locker(&m_connMutex);
     if (!m_conn) return false;
-    duckdb_result r;
-    bool ok = (duckdb_query(m_conn, sql.toUtf8().constData(), &r) != DuckDBError);
+        duckdb_result r;
+    if (duckdb_query(m_conn, sql.toUtf8().constData(), &r) == DuckDBError)
+    {
+        const char* err = duckdb_result_error(&r);
+        logDuckDbError("appendGame", err ? QString::fromUtf8(err) : QStringLiteral("unknown"));
+        duckdb_destroy_result(&r);
+        return false;
+    }
     duckdb_destroy_result(&r);
-    if (ok && !m_inTransaction) { locker.unlock(); parseFile(); }
-    return ok;
+    if (!m_inTransaction) { locker.unlock(); parseFile(); }
+    return true;
 }
 
 bool DuckDbDatabase::replace(GameId gameId, GameX& game)
