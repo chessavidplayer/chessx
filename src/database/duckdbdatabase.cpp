@@ -174,14 +174,7 @@ bool DuckDbDatabase::open(const QString& filename, bool)
         &tblRes);
     duckdb_destroy_result(&tblRes);
 
-    duckdb_result dbgRes;
-    if (duckdb_query(m_conn, "SELECT hex(substr(movedata, 1, 12)), to_pgn(movedata) FROM games WHERE movedata IS NOT NULL AND octet_length(movedata) >= 6 LIMIT 1;", &dbgRes) != DuckDBError && duckdb_row_count(&dbgRes) > 0)
-    {
-        logDuckDbError("movedata_sample", getStringCell(&dbgRes, 0, 0) + " -> " + getStringCell(&dbgRes, 1, 0).left(40));
-    }
-    duckdb_destroy_result(&dbgRes);
-
-   return true;
+    return true;
 }
 
 bool DuckDbDatabase::parseFile()
@@ -893,29 +886,96 @@ bool DuckDbDatabase::classifyEco()
     
 namespace
 {
-QString gameToAixMoveDataSql(const GameX& game, int& outPlyCount)
+QByteArray encodeAixMoveData(const GameX& game, int& outPlyCount)
 {
+    QByteArray blob;
+    blob.append('\x00'); // Aix CompactIndexEncoder header byte
     GameX g = game;
     g.moveToStart();
     outPlyCount = 0;
-    QStringList tokens;
+
     while (!g.atLineEnd())
     {
         BoardX b = g.board();
         g.forward();
-        Move m = g.move();
-        if (outPlyCount % 2 == 0)
-        {
-            tokens << QStringLiteral("%1.").arg((outPlyCount / 2) + 1);
-        }
-        tokens << b.moveToSan(m);
+        Move played = g.move();
         ++outPlyCount;
+
+        auto aixToSq = [](const Move& m) -> int {
+            if (m.isCastling())
+            {
+                // shakmaty encodes castling as king-to-rook square
+                if (m.to() == g1) return h1;
+                if (m.to() == c1) return a1;
+                if (m.to() == g8) return h8;
+                if (m.to() == c8) return a8;
+            }
+            return static_cast<int>(m.to());
+        };
+
+        struct Cand { Move m; int toKey; int promoKey; };
+        QVector<Cand> legalMoves;
+        for (int from = 0; from < 64; ++from)
+        {
+            Square fSq = static_cast<Square>(from);
+            Piece p = b.pieceAt(fSq);
+            if (p == Empty) continue;
+            if ((b.toMove() == White && p >= BlackKing) || (b.toMove() == Black && p <= WhitePawn)) continue;
+
+            QVector<Cand> fromMoves;
+            for (int to = 0; to < 64; ++to)
+            {
+                Square tSq = static_cast<Square>(to);
+                Move m = b.prepareMove(fSq, tSq);
+                if (!m.isLegal()) continue;
+                if (m.isPromotion())
+                {
+                    const PieceType promos[4] = {Queen, Rook, Bishop, Knight};
+                    for (int pi = 0; pi < 4; ++pi)
+                    {
+                        Move pm = m;
+                        pm.setPromoted(promos[pi]);
+                        fromMoves.append({pm, aixToSq(pm), pi});
+                    }
+                }
+                else
+                {
+                    fromMoves.append({m, aixToSq(m), -1});
+                }
+            }
+            std::sort(fromMoves.begin(), fromMoves.end(), [](const Cand& a, const Cand& b) {
+                if (a.toKey != b.toKey) return a.toKey < b.toKey;
+                return a.promoKey < b.promoKey;
+            });
+            legalMoves.append(fromMoves);
+        }
+
+        int idx = 0;
+        for (int i = 0; i < legalMoves.size(); ++i)
+        {
+            if (legalMoves[i].m.from() == played.from() && legalMoves[i].m.to() == played.to() &&
+                legalMoves[i].m.promotedPiece() == played.promotedPiece())
+            {
+                idx = i;
+                break;
+            }
+        }
+        blob.append(static_cast<char>(idx & 0xFF));
     }
-    if (tokens.isEmpty())
+    return blob;
+}
+
+QString toDuckDbBlobLiteral(const QByteArray& bytes)
+{
+    QString hex;
+    hex.reserve(bytes.size() * 4 + 8);
+    hex.append(QStringLiteral("'"));
+    for (unsigned char c : bytes)
     {
-        return QStringLiteral("'\\x00'::BLOB");
+        hex.append(QStringLiteral("\\x%1").arg(c, 2, 16, QLatin1Char('0')));
     }
-    return QStringLiteral("from_pgn(%1)").arg(sqlLiteral(tokens.join(QLatin1Char(' '))));
+    hex.append(QStringLiteral("'::BLOB"));
+    return hex;
 }
 } // namespace
 
@@ -982,7 +1042,7 @@ void DuckDbDatabase::startTransaction(bool bStart)
 bool DuckDbDatabase::appendGame(const GameX& game)
 {
     int plyCount = 0;
-    QString blobSql = gameToAixMoveDataSql(game, plyCount);
+    QString blobSql = toDuckDbBlobLiteral(encodeAixMoveData(game, plyCount));
     QString dt = game.tag(TagNameDate).trimmed();
     dt.replace(QLatin1Char('.'), QLatin1Char('-'));
     QString tsSql = (dt.length() == 10 && !dt.contains(QLatin1Char('?'))) ? sqlLiteral(dt + QStringLiteral(" 00:00:00")) : QStringLiteral("NULL");
@@ -1017,7 +1077,7 @@ bool DuckDbDatabase::replace(GameId gameId, GameX& game)
 {
     if (gameId >= static_cast<GameId>(m_gameDbIds.size())) return false;
     int plyCount = 0;
-    QString blobSql = gameToAixMoveDataSql(game, plyCount);
+    QString blobSql = toDuckDbBlobLiteral(encodeAixMoveData(game, plyCount));
     QString dt = game.tag(TagNameDate).trimmed();
     dt.replace(QLatin1Char('.'), QLatin1Char('-'));
     QString tsSql = (dt.length() == 10 && !dt.contains(QLatin1Char('?'))) ? sqlLiteral(dt + QStringLiteral(" 00:00:00")) : QStringLiteral("NULL");
