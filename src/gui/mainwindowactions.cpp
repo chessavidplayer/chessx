@@ -3500,7 +3500,7 @@ void MainWindow::copyFromDatabase(int preselect, QList<GameId> gameIndexList)
             {
                 int n = 0;
                 {
-                    DatabaseTransaction dbTrans(dest);
+                    DatabaseTransaction dbTrans(targetDb ? dest : nullptr);
                     switch(dlg->getMode())
                     {
                     case CopyDialog::SingleGame:
