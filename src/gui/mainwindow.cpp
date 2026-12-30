@@ -2143,6 +2143,8 @@ void MainWindow::setupActions()
     refactorMenu2->addAction(createAction(refactorMenu2, tr("Prune null moves"), SLOT(slotDatabaseRemoveNullLines())));
     refactorMenu2->addAction(createAction(refactorMenu2, tr("Edit tag"), SLOT(slotDatabaseEditTag())));
     menuDatabase->addAction(createAction(tr("Classify ECO (DuckDB)..."), SLOT(slotDatabaseClassifyEco())));
+    menuDatabase->addAction(createAction(tr("Compact (DuckDB)..."), SLOT(slotDatabaseCompactDuckDb())));
+
     menuDatabase->addSeparator();
     menuDatabase->addAction(createAction(tr("Clear clipboard"), SLOT(slotDatabaseClearClipboard())));
 
