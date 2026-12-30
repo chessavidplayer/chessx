@@ -3496,69 +3496,70 @@ void MainWindow::copyFromDatabase(int preselect, QList<GameId> gameIndexList)
                 dest = new MemoryDatabase();
             }
 
-                     if (dest)
-         {
-             DatabaseTransaction dbTrans(dest);
-             int n = 0;
-             switch(dlg->getMode())
+                                 if (dest)
+            {
+                int n = 0;
                 {
-                case CopyDialog::SingleGame:
+                    DatabaseTransaction dbTrans(dest);
+                    switch(dlg->getMode())
                     {
-                        GameX g = game();
-                        g.setSourceTag(m_currentDatabase->database()->name());
-                        dest->appendGame(g);
-                        n = 1;
+                    case CopyDialog::SingleGame:
+                        {
+                            GameX g = game();
+                            g.setSourceTag(m_currentDatabase->database()->name());
+                            dest->appendGame(g);
+                            n = 1;
+                            break;
+                        }
+                    case CopyDialog::Selection:
+                        foreach (GameId i, gameIndexList)
+                        {
+                            GameX g;
+                            if(database()->loadGame(i, g))
+                            {
+                                ++n;
+                                g.setSourceTag(m_currentDatabase->database()->name());
+                                dest->appendGame(g);
+                            }
+                        }
+                        break;
+                    case CopyDialog::Filter:
+                        for(GameId i = 0; i < database()->count(); ++i)
+                        {
+                            GameX g;
+                            if(databaseInfo()->filter()->contains(i) && database()->loadGame(i, g))
+                            {
+                                ++n;
+                                g.setSourceTag(m_currentDatabase->database()->name());
+                                dest->appendGame(g);
+                            }
+                        }
+                        break;
+                    case CopyDialog::AllGames:
+                        for(GameId i = 0; i < database()->count(); ++i)
+                        {
+                            GameX g;
+                            if(database()->loadGame(i, g))
+                            {
+                                ++n;
+                                g.setSourceTag(m_currentDatabase->database()->name());
+                                dest->appendGame(g);
+                            }
+                        }
+                        break;
+                    default:
                         break;
                     }
-                case CopyDialog::Selection:
-                    foreach (GameId i, gameIndexList)
-                    {
-                        GameX g;
-                        if(database()->loadGame(i, g))
-                        {
-                            ++n;
-                            g.setSourceTag(m_currentDatabase->database()->name());
-                            dest->appendGame(g);
-                        }
-                    }
-                    break;
-                case CopyDialog::Filter:
-                    for(GameId i = 0; i < database()->count(); ++i)
-                    {
-                        GameX g;
-                        if(databaseInfo()->filter()->contains(i) && database()->loadGame(i, g))
-                        {
-                            ++n;
-                            g.setSourceTag(m_currentDatabase->database()->name());
-                            dest->appendGame(g);
-                        }
-                    }
-                    break;
-                case CopyDialog::AllGames:
-                    for(GameId i = 0; i < database()->count(); ++i)
-                    {
-                        GameX g;
-                        if(database()->loadGame(i, g))
-                        {
-                            ++n;
-                            g.setSourceTag(m_currentDatabase->database()->name());
-                            dest->appendGame(g);
-                        }
-                    }
-                    break;
-                default:
-                    break;
                 }
-                   if (targetDb)
+                if (targetDb)
                 {
                     targetDb->database()->setModified(true);
                     targetDb->filter()->resize(targetDb->database()->count(), true);
-				   if (targetDb == databaseInfo())
-                 {
-                     slotFilterChanged();
-                 }
-                 slotSearchTree();
-
+                    if (targetDb == databaseInfo())
+                    {
+                        slotFilterChanged();
+                    }
+                    slotSearchTree();
                     QString msg = tr("Append %n game(s) from %1 to %2.", "", n).arg(database()->name(), targetDb->database()->name());
                     slotStatusMessage(msg);
                 }
