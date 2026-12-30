@@ -3553,6 +3553,12 @@ void MainWindow::copyFromDatabase(int preselect, QList<GameId> gameIndexList)
                 {
                     targetDb->database()->setModified(true);
                     targetDb->filter()->resize(targetDb->database()->count(), true);
+				   if (targetDb == databaseInfo())
+                 {
+                     slotFilterChanged();
+                 }
+                 slotSearchTree();
+
                     QString msg = tr("Append %n game(s) from %1 to %2.", "", n).arg(database()->name(), targetDb->database()->name());
                     slotStatusMessage(msg);
                 }
@@ -4639,6 +4645,8 @@ void MainWindow::slotDatabaseClassifyEco()
         if (ddb->classifyEco())
         {
             m_gameList->setFilter(databaseInfo()->filter());
+            slotFilterChanged();
+            slotSearchTree();
             MessageDialog::information(tr("ECO classification saved to DuckDB database."));
         }
         else
@@ -4661,6 +4669,7 @@ void MainWindow::slotDatabaseClassifyEco()
             databaseInfo()->filter()->resize(ddb->count(), true);
             m_gameList->setFilter(databaseInfo()->filter());
             slotFilterChanged();
+            slotSearchTree();
             MessageDialog::information(tr("Deleted games permanently removed from DuckDB database."));
         }
         else
@@ -4673,4 +4682,3 @@ void MainWindow::slotDatabaseClassifyEco()
         MessageDialog::information(tr("This action applies to DuckDB databases."));
     }
 }
-
