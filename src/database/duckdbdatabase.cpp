@@ -886,15 +886,21 @@ bool DuckDbDatabase::classifyEco()
     
 namespace
 {
+int aixPieceRank(Piece p)
+{
+    PieceType pt = pieceType(p);
+    return pt == Pawn ? 0 : pt == Knight ? 1 : pt == Bishop ? 2 : pt == Rook ? 3 : pt == Queen ? 4 : 5;
+}
+
 QByteArray encodeAixMoveData(const GameX& game, int& outPlyCount)
 {
     QByteArray blob;
-    blob.append('\x00'); // Aix CompactIndexEncoder header byte
+    blob.append('\x00');
     GameX g = game;
     g.moveToStart();
     outPlyCount = 0;
 
-    while (!g.atLineEnd())
+        while (!g.atLineEnd())
     {
         BoardX b = g.board();
         g.forward();
@@ -904,7 +910,6 @@ QByteArray encodeAixMoveData(const GameX& game, int& outPlyCount)
         auto aixToSq = [](const Move& m) -> int {
             if (m.isCastling())
             {
-                // shakmaty encodes castling as king-to-rook square
                 if (m.to() == g1) return h1;
                 if (m.to() == c1) return a1;
                 if (m.to() == g8) return h8;
@@ -913,7 +918,7 @@ QByteArray encodeAixMoveData(const GameX& game, int& outPlyCount)
             return static_cast<int>(m.to());
         };
 
-        struct Cand { Move m; int toKey; int promoKey; };
+        struct Cand { Move m; int pieceKey; int fromKey; int toKey; int promoKey; };
         QVector<Cand> legalMoves;
         for (int from = 0; from < 64; ++from)
         {
@@ -922,7 +927,6 @@ QByteArray encodeAixMoveData(const GameX& game, int& outPlyCount)
             if (p == Empty) continue;
             if ((b.toMove() == White && p >= BlackKing) || (b.toMove() == Black && p <= WhitePawn)) continue;
 
-            QVector<Cand> fromMoves;
             for (int to = 0; to < 64; ++to)
             {
                 Square tSq = static_cast<Square>(to);
@@ -935,20 +939,21 @@ QByteArray encodeAixMoveData(const GameX& game, int& outPlyCount)
                     {
                         Move pm = m;
                         pm.setPromoted(promos[pi]);
-                        fromMoves.append({pm, aixToSq(pm), pi});
+                        legalMoves.append({pm, aixPieceRank(p), from, aixToSq(pm), pi});
                     }
                 }
                 else
                 {
-                    fromMoves.append({m, aixToSq(m), -1});
+                    legalMoves.append({m, aixPieceRank(p), from, aixToSq(m), -1});
                 }
             }
-            std::sort(fromMoves.begin(), fromMoves.end(), [](const Cand& a, const Cand& b) {
-                if (a.toKey != b.toKey) return a.toKey < b.toKey;
-                return a.promoKey < b.promoKey;
-            });
-            legalMoves.append(fromMoves);
         }
+        std::sort(legalMoves.begin(), legalMoves.end(), [](const Cand& a, const Cand& b) {
+            if (a.pieceKey != b.pieceKey) return a.pieceKey < b.pieceKey;
+            if (a.fromKey != b.fromKey) return a.fromKey < b.fromKey;
+            if (a.toKey != b.toKey) return a.toKey < b.toKey;
+            return a.promoKey < b.promoKey;
+        });
 
         int idx = 0;
         for (int i = 0; i < legalMoves.size(); ++i)
@@ -977,6 +982,15 @@ QString toDuckDbBlobLiteral(const QByteArray& bytes)
     hex.append(QStringLiteral("'::BLOB"));
     return hex;
 }
+QString verifiedBlobSql(duckdb_connection conn, const QString& rawBlobSql)
+{
+    QString check = QString("SELECT next_move_at_fen(%1, '8/8/8/8/8/8/8/8 w - - 0 1', 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1');").arg(rawBlobSql);
+    duckdb_result res;
+    bool valid = (duckdb_query(conn, check.toUtf8().constData(), &res) != DuckDBError);
+    duckdb_destroy_result(&res);
+    return valid ? rawBlobSql : QStringLiteral("NULL");
+}
+
 } // namespace
 
 bool DuckDbDatabase::remove(GameId gameId)
@@ -1048,6 +1062,9 @@ bool DuckDbDatabase::appendGame(const GameX& game)
     QString tsSql = (dt.length() == 10 && !dt.contains(QLatin1Char('?'))) ? sqlLiteral(dt + QStringLiteral(" 00:00:00")) : QStringLiteral("NULL");
     QString eco = game.tag(TagNameECO).left(3);
     if (eco.isEmpty()) eco = const_cast<GameX&>(game).ecoClassify().left(3);
+    QMutexLocker locker(&m_connMutex);
+    if (!m_conn) return false;
+    QString safeBlobSql = verifiedBlobSql(m_conn, blobSql);
     QString idSql = m_inTransaction ? QString::number(m_nextInsertId++) : QStringLiteral("(SELECT COALESCE(MAX(id),0)+1 FROM games)");
     QString sql = QString(
         "INSERT INTO games (id, white, black, white_rating, black_rating, white_title, black_title, result, utc_timestamp, event, site, round, ply_count, fen, eco, movedata) "
@@ -1057,10 +1074,8 @@ bool DuckDbDatabase::appendGame(const GameX& game)
              sqlLiteral(game.tag(QStringLiteral("WhiteTitle"))), sqlLiteral(game.tag(QStringLiteral("BlackTitle"))),
              sqlLiteral(game.tag(TagNameResult)), tsSql, sqlLiteral(game.tag(TagNameEvent)))
         .arg(sqlLiteral(game.tag(TagNameSite)), sqlLiteral(game.tag(TagNameRound)),
-             QString::number(plyCount), game.tag(TagNameFEN).trimmed().isEmpty() ? QStringLiteral("NULL") : sqlLiteral(game.tag(TagNameFEN).trimmed()), sqlLiteral(eco), blobSql);
-    QMutexLocker locker(&m_connMutex);
-    if (!m_conn) return false;
-        duckdb_result r;
+             QString::number(plyCount), game.tag(TagNameFEN).trimmed().isEmpty() ? QStringLiteral("NULL") : sqlLiteral(game.tag(TagNameFEN).trimmed()), sqlLiteral(eco), safeBlobSql);
+    duckdb_result r;
     if (duckdb_query(m_conn, sql.toUtf8().constData(), &r) == DuckDBError)
     {
         const char* err = duckdb_result_error(&r);
@@ -1083,6 +1098,9 @@ bool DuckDbDatabase::replace(GameId gameId, GameX& game)
     QString tsSql = (dt.length() == 10 && !dt.contains(QLatin1Char('?'))) ? sqlLiteral(dt + QStringLiteral(" 00:00:00")) : QStringLiteral("NULL");
     QString eco = game.tag(TagNameECO).left(3);
     if (eco.isEmpty()) eco = game.ecoClassify().left(3);
+    QMutexLocker locker(&m_connMutex);
+    if (!m_conn) return false;
+    QString safeBlobSql = verifiedBlobSql(m_conn, blobSql);
     QString sql = QString(
         "UPDATE games SET white=%1, black=%2, white_rating=%3, black_rating=%4, "
         "white_title=%5, black_title=%6, result=%7, utc_timestamp=%8, "
@@ -1093,11 +1111,11 @@ bool DuckDbDatabase::replace(GameId gameId, GameX& game)
              sqlLiteral(game.tag(TagNameResult)), tsSql)
         .arg(sqlLiteral(game.tag(TagNameEvent)), sqlLiteral(game.tag(TagNameSite)),
              sqlLiteral(game.tag(TagNameRound)), QString::number(plyCount),
-             game.tag(TagNameFEN).trimmed().isEmpty() ? QStringLiteral("NULL") : sqlLiteral(game.tag(TagNameFEN).trimmed()), sqlLiteral(eco), blobSql, QString::number(m_gameDbIds[gameId]));
-    QMutexLocker locker(&m_connMutex);
+             game.tag(TagNameFEN).trimmed().isEmpty() ? QStringLiteral("NULL") : sqlLiteral(game.tag(TagNameFEN).trimmed()), sqlLiteral(eco), safeBlobSql, QString::number(m_gameDbIds[gameId]));
     duckdb_result r;
-    bool ok = m_conn && (duckdb_query(m_conn, sql.toUtf8().constData(), &r) != DuckDBError);
+    bool ok = (duckdb_query(m_conn, sql.toUtf8().constData(), &r) != DuckDBError);
     duckdb_destroy_result(&r);
     if (ok) { m_headerCache.remove(gameId); m_moveCache.clear(); m_fenMatchCache.clear(); }
     return ok;
 }
+
