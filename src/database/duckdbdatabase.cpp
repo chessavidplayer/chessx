@@ -982,12 +982,19 @@ QString toDuckDbBlobLiteral(const QByteArray& bytes)
     hex.append(QStringLiteral("'::BLOB"));
     return hex;
 }
-QString verifiedBlobSql(duckdb_connection conn, const QString& rawBlobSql)
+QString verifiedBlobSql(duckdb_database db, const QString& rawBlobSql)
 {
+    if (!db) return QStringLiteral("NULL");
+    duckdb_connection tmpConn = nullptr;
+    if (duckdb_connect(db, &tmpConn) == DuckDBError)
+    {
+        return QStringLiteral("NULL");
+    }
     QString check = QString("SELECT next_move_at_fen(%1, '8/8/8/8/8/8/8/8 w - - 0 1', 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1');").arg(rawBlobSql);
     duckdb_result res;
-    bool valid = (duckdb_query(conn, check.toUtf8().constData(), &res) != DuckDBError);
+    bool valid = (duckdb_query(tmpConn, check.toUtf8().constData(), &res) != DuckDBError);
     duckdb_destroy_result(&res);
+    duckdb_disconnect(&tmpConn);
     return valid ? rawBlobSql : QStringLiteral("NULL");
 }
 
@@ -1064,7 +1071,7 @@ bool DuckDbDatabase::appendGame(const GameX& game)
     if (eco.isEmpty()) eco = const_cast<GameX&>(game).ecoClassify().left(3);
     QMutexLocker locker(&m_connMutex);
     if (!m_conn) return false;
-    QString safeBlobSql = verifiedBlobSql(m_conn, blobSql);
+    QString safeBlobSql = verifiedBlobSql(m_db, blobSql);
     QString idSql = m_inTransaction ? QString::number(m_nextInsertId++) : QStringLiteral("(SELECT COALESCE(MAX(id),0)+1 FROM games)");
     QString sql = QString(
         "INSERT INTO games (id, white, black, white_rating, black_rating, white_title, black_title, result, utc_timestamp, event, site, round, ply_count, fen, eco, movedata) "
@@ -1072,7 +1079,7 @@ bool DuckDbDatabase::appendGame(const GameX& game)
         .arg(idSql, sqlLiteral(game.tag(TagNameWhite)), sqlLiteral(game.tag(TagNameBlack)),
              QString::number(game.tag(TagNameWhiteElo).toInt()), QString::number(game.tag(TagNameBlackElo).toInt()),
              sqlLiteral(game.tag(QStringLiteral("WhiteTitle"))), sqlLiteral(game.tag(QStringLiteral("BlackTitle"))),
-             sqlLiteral(game.tag(TagNameResult)), tsSql, sqlLiteral(game.tag(TagNameEvent)))
+             sqlLiteral(game.tag(TagNameResult)), tsSql, sqlLiteral(game.tag(NameEvent)))
         .arg(sqlLiteral(game.tag(TagNameSite)), sqlLiteral(game.tag(TagNameRound)),
              QString::number(plyCount), game.tag(TagNameFEN).trimmed().isEmpty() ? QStringLiteral("NULL") : sqlLiteral(game.tag(TagNameFEN).trimmed()), sqlLiteral(eco), safeBlobSql);
     duckdb_result r;
@@ -1100,7 +1107,7 @@ bool DuckDbDatabase::replace(GameId gameId, GameX& game)
     if (eco.isEmpty()) eco = game.ecoClassify().left(3);
     QMutexLocker locker(&m_connMutex);
     if (!m_conn) return false;
-    QString safeBlobSql = verifiedBlobSql(m_conn, blobSql);
+    QString safeBlobSql = verifiedBlobSql(m_db, blobSql);
     QString sql = QString(
         "UPDATE games SET white=%1, black=%2, white_rating=%3, black_rating=%4, "
         "white_title=%5, black_title=%6, result=%7, utc_timestamp=%8, "
