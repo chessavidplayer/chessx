@@ -174,6 +174,13 @@ bool DuckDbDatabase::open(const QString& filename, bool)
         &tblRes);
     duckdb_destroy_result(&tblRes);
 
+    duckdb_result dbgRes;
+    if (duckdb_query(m_conn, "SELECT hex(substr(movedata, 1, 12)), to_pgn(movedata) FROM games WHERE ply_count >= 4 LIMIT 1;", &dbgRes) != DuckDBError && duckdb_row_count(&dbgRes) > 0)
+    {
+        logDuckDbError("movedata_sample", getStringCell(&dbgRes, 0, 0) + " -> " + getStringCell(&dbgRes, 1, 0).left(40));
+    }
+    duckdb_destroy_result(&dbgRes);
+
    return true;
 }
 
@@ -524,7 +531,7 @@ unsigned int DuckDbDatabase::getMoveMapForBoard(const BoardX& board, QMap<Move, 
         "CAST(MAX(EXTRACT(YEAR FROM utc_timestamp)) AS INT), "
         "CAST(AVG(EXTRACT(YEAR FROM utc_timestamp)) AS INT) "
         "FROM (SELECT next_move_at_fen(movedata, %1, 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1') AS next_move, result, white_rating, black_rating, utc_timestamp "
-        "FROM games WHERE movedata IS NOT NULL AND octet_length(movedata) > 1 AND (fen IS NULL OR fen = '')) "
+        "FROM games WHERE movedata IS NOT NULL AND octet_length(movedata) > 1 AND (fen IS NULL OR fen = '') AND is_valid_movedata(movedata)) "
         "WHERE next_move IS NOT NULL AND next_move <> '' GROUP BY next_move;")
         .arg(sqlLiteral(fen));
 
