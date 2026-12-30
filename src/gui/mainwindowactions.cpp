@@ -4148,8 +4148,12 @@ void MainWindow::slotCloseTabWidget(int n)
     if(m_tabWidget->count() > 1)
     {
         QWidget* w = m_tabWidget->widget(n);
-        m_tabWidget->removeTab(n);
         BoardViewEx* view = qobject_cast<BoardViewEx*>(w);
+        if (view && view->dbIndex() && !QuerySaveDatabase(view->dbIndex()))
+        {
+            return;
+        }
+        m_tabWidget->removeTab(n);
         if (view) view->saveConfig();
         delete w;
     }
