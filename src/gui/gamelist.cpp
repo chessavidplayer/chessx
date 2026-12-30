@@ -178,6 +178,7 @@ void GameList::filterInvert()
     if (m_model)
     {
         m_model->invert();
+        emit searchFinished();
     }
 }
 
@@ -186,6 +187,7 @@ void GameList::filterSetAll(int value)
     if (m_model)
     {
         m_model->setAll(value);
+        emit searchFinished();
     }
 }
 
