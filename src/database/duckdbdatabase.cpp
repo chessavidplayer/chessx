@@ -523,7 +523,7 @@ unsigned int DuckDbDatabase::getMoveMapForBoard(const BoardX& board, QMap<Move, 
         "CAST(MIN(EXTRACT(YEAR FROM utc_timestamp)) AS INT), "
         "CAST(MAX(EXTRACT(YEAR FROM utc_timestamp)) AS INT), "
         "CAST(AVG(EXTRACT(YEAR FROM utc_timestamp)) AS INT) "
-        "FROM (SELECT next_move_at_fen(movedata, %1, COALESCE(fen, 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1')) AS next_move, result, white_rating, black_rating, utc_timestamp FROM games) "
+        "FROM (SELECT next_move_at_fen(movedata, %1, COALESCE(NULLIF(fen, ''), 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1')) AS next_move, result, white_rating, black_rating, utc_timestamp FROM games WHERE movedata IS NOT NULL AND octet_length(movedata) > 1) "
         "WHERE next_move IS NOT NULL AND next_move <> '' GROUP BY next_move;")
         .arg(sqlLiteral(fen));
 
@@ -1011,7 +1011,7 @@ bool DuckDbDatabase::appendGame(const GameX& game)
              sqlLiteral(game.tag(QStringLiteral("WhiteTitle"))), sqlLiteral(game.tag(QStringLiteral("BlackTitle"))),
              sqlLiteral(game.tag(TagNameResult)), tsSql, sqlLiteral(game.tag(TagNameEvent)))
         .arg(sqlLiteral(game.tag(TagNameSite)), sqlLiteral(game.tag(TagNameRound)),
-             QString::number(plyCount), sqlLiteral(game.tag(TagNameFEN)), sqlLiteral(eco), blobSql);
+             QString::number(plyCount), game.tag(TagNameFEN).trimmed().isEmpty() ? QStringLiteral("NULL") : sqlLiteral(game.tag(TagNameFEN).trimmed()), sqlLiteral(eco), blobSql);
     QMutexLocker locker(&m_connMutex);
     if (!m_conn) return false;
     duckdb_result r;
@@ -1041,7 +1041,7 @@ bool DuckDbDatabase::replace(GameId gameId, GameX& game)
              sqlLiteral(game.tag(TagNameResult)), tsSql)
         .arg(sqlLiteral(game.tag(TagNameEvent)), sqlLiteral(game.tag(TagNameSite)),
              sqlLiteral(game.tag(TagNameRound)), QString::number(plyCount),
-             sqlLiteral(game.tag(TagNameFEN)), sqlLiteral(eco), blobSql, QString::number(m_gameDbIds[gameId]));
+             game.tag(TagNameFEN).trimmed().isEmpty() ? QStringLiteral("NULL") : sqlLiteral(game.tag(TagNameFEN).trimmed()), sqlLiteral(eco), blobSql, QString::number(m_gameDbIds[gameId]));
     QMutexLocker locker(&m_connMutex);
     duckdb_result r;
     bool ok = m_conn && (duckdb_query(m_conn, sql.toUtf8().constData(), &r) != DuckDBError);
