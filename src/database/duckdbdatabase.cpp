@@ -926,6 +926,31 @@ bool DuckDbDatabase::undelete(GameId gameId)
     return true;
 }
 
+bool DuckDbDatabase::compact()
+{
+    QStringList idsToDelete;
+    for (GameId gid = 0; gid < static_cast<GameId>(m_gameDbIds.size()); ++gid)
+    {
+        if (m_index.deleted(gid))
+        {
+            idsToDelete << QString::number(m_gameDbIds[gid]);
+        }
+    }
+    if (idsToDelete.isEmpty()) return true;
+    {
+        QMutexLocker locker(&m_connMutex);
+        if (!m_conn) return false;
+        duckdb_result r;
+        QString sql = QStringLiteral("DELETE FROM games WHERE id IN (%1);").arg(idsToDelete.join(QLatin1Char(',')));
+        bool ok = (duckdb_query(m_conn, sql.toUtf8().constData(), &r) != DuckDBError);
+        duckdb_destroy_result(&r);
+        if (!ok) return false;
+        duckdb_query(m_conn, "CHECKPOINT;", &r);
+        duckdb_destroy_result(&r);
+    }
+    return parseFile();
+}
+
 void DuckDbDatabase::startTransaction(bool bStart)
 {
     QMutexLocker locker(&m_connMutex);
