@@ -4651,3 +4651,26 @@ void MainWindow::slotDatabaseClassifyEco()
         MessageDialog::information(tr("This action applies to DuckDB databases."));
     }
 }
+
+	void MainWindow::slotDatabaseCompactDuckDb()
+{
+    if (auto* ddb = qobject_cast<DuckDbDatabase*>(database()))
+    {
+        if (ddb->compact())
+        {
+            databaseInfo()->filter()->resize(ddb->count(), true);
+            m_gameList->setFilter(databaseInfo()->filter());
+            slotFilterChanged();
+            MessageDialog::information(tr("Deleted games permanently removed from DuckDB database."));
+        }
+        else
+        {
+            MessageDialog::warning(tr("Failed to compact DuckDB database. Make sure it is not open in another program."));
+        }
+    }
+    else
+    {
+        MessageDialog::information(tr("This action applies to DuckDB databases."));
+    }
+}
+
