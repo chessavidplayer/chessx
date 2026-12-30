@@ -175,7 +175,7 @@ bool DuckDbDatabase::open(const QString& filename, bool)
     duckdb_destroy_result(&tblRes);
 
     duckdb_result dbgRes;
-    if (duckdb_query(m_conn, "SELECT hex(substr(movedata, 1, 12)), to_pgn(movedata) FROM games WHERE ply_count >= 4 LIMIT 1;", &dbgRes) != DuckDBError && duckdb_row_count(&dbgRes) > 0)
+    if (duckdb_query(m_conn, "SELECT hex(substr(movedata, 1, 12)), to_pgn(movedata) FROM games WHERE movedata IS NOT NULL AND octet_length(movedata) >= 6 LIMIT 1;", &dbgRes) != DuckDBError && duckdb_row_count(&dbgRes) > 0)
     {
         logDuckDbError("movedata_sample", getStringCell(&dbgRes, 0, 0) + " -> " + getStringCell(&dbgRes, 1, 0).left(40));
     }
