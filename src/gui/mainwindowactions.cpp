@@ -3058,23 +3058,14 @@ void MainWindow::AutoMoveAtEndOfGame()
     }
 }
 
-void MainWindow::slotFilterChanged(bool selectGame)
+void MainWindow::slotSearchReset()
 {
-    GameId n = gameIndex();
-    m_gameList->endSearch();
-    if (selectGame)
+    if (databaseInfo() && databaseInfo()->filter())
     {
-        m_gameList->selectGame(n);
+        databaseInfo()->filter()->setAll(1);
     }
-    if(VALID_INDEX(n))
-    {
-        m_gameList->setFocus();
-    }
-    quint64 filteredCount = databaseInfo()->filter() ? databaseInfo()->filter()->count() : 0;
-    quint64 databaseCount = database()->count();
-    QString f = filteredCount == databaseCount ? tr("all") : QString::number(filteredCount);
-    m_statusFilter->setText(QString(" %1: %2/%3 ").arg(databaseName(), f).arg(database()->count()));
-    m_statusFilter->repaint(); // Workaround Bug in Qt 5.11 and 5.12
+    m_gameList->filterSetAll(1);
+    slotFilterChanged();
 }
 
 void MainWindow::slotFilterLoad(GameId index)
