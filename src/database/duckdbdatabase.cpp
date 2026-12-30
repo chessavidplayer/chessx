@@ -523,13 +523,16 @@ unsigned int DuckDbDatabase::getMoveMapForBoard(const BoardX& board, QMap<Move, 
         "CAST(MIN(EXTRACT(YEAR FROM utc_timestamp)) AS INT), "
         "CAST(MAX(EXTRACT(YEAR FROM utc_timestamp)) AS INT), "
         "CAST(AVG(EXTRACT(YEAR FROM utc_timestamp)) AS INT) "
-        "FROM (SELECT next_move_at_fen(movedata, %1, COALESCE(NULLIF(fen, ''), 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1')) AS next_move, result, white_rating, black_rating, utc_timestamp FROM games WHERE movedata IS NOT NULL AND octet_length(movedata) > 1) "
+        "FROM (SELECT next_move_at_fen(movedata, %1, 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1') AS next_move, result, white_rating, black_rating, utc_timestamp "
+        "FROM games WHERE movedata IS NOT NULL AND octet_length(movedata) > 1 AND (fen IS NULL OR fen = '')) "
         "WHERE next_move IS NOT NULL AND next_move <> '' GROUP BY next_move;")
         .arg(sqlLiteral(fen));
 
     duckdb_result res;
     if (duckdb_query(m_conn, sql.toUtf8().constData(), &res) == DuckDBError)
     {
+        const char* err = duckdb_result_error(&res);
+        logDuckDbError("getMoveMapForBoard", err ? QString::fromUtf8(err) : QStringLiteral("unknown"));
         duckdb_destroy_result(&res);
         return 0;
     }
@@ -550,49 +553,49 @@ unsigned int DuckDbDatabase::getMoveMapForBoard(const BoardX& board, QMap<Move, 
         }
 
         int cnt = duckdb_value_is_null(&res, 1, r) ? 0 : duckdb_value_int32(&res, 1, r);
-int w = duckdb_value_is_null(&res, 2, r) ? 0 : duckdb_value_int32(&res, 2, r);
-int d = duckdb_value_is_null(&res, 3, r) ? 0 : duckdb_value_int32(&res, 3, r);
-int b = duckdb_value_is_null(&res, 4, r) ? 0 : duckdb_value_int32(&res, 4, r);
-int elo = duckdb_value_is_null(&res, 5, r) ? 0 : duckdb_value_int32(&res, 5, r);
-int firstYr = duckdb_value_is_null(&res, 6, r) ? 0 : duckdb_value_int32(&res, 6, r);
-int lastYr = duckdb_value_is_null(&res, 7, r) ? 0 : duckdb_value_int32(&res, 7, r);
-int avgYr = duckdb_value_is_null(&res, 8, r) ? 0 : duckdb_value_int32(&res, 8, r);
-MoveData md;
-md.san = board.moveToSan(m);
-md.localsan = board.moveToSan(m, true);
-md.move = m;
-md.results.update(WhiteWin, static_cast<size_t>(qMax(0, w)));
-md.results.update(Draw, static_cast<size_t>(qMax(0, d)));
-md.results.update(BlackWin, static_cast<size_t>(qMax(0, b)));
-md.results.update(ResultUnknown, static_cast<size_t>(qMax(0, cnt - w - d - b)));
-if (elo > 0)
-{
-md.rating.update(elo, static_cast<size_t>(qMax(1, cnt)));
-}
-if (firstYr > 0)
-{
-md.year.update(firstYr, 1);
-md.lastYear.update(firstYr, 1);
-}
-if (lastYr > 0)
-{
-md.year.update(lastYr, 1);
-md.lastYear.update(lastYr, 1);
-}
-if (avgYr > 0 && cnt > 2)
-{
-md.year.update(avgYr, static_cast<size_t>(cnt - 2));
-md.lastYear.update(avgYr, static_cast<size_t>(cnt - 2));
-}
-moves.insert(m, md);
-totalGames += static_cast<unsigned int>(cnt);
-}
-CachedMoveStats cached;
-cached.moves = moves;
-cached.totalGames = totalGames;
-m_moveCache.insert(fen, cached);
-duckdb_destroy_result(&res);
-return totalGames;
+        int w = duckdb_value_is_null(&res, 2, r) ? 0 : duckdb_value_int32(&res, 2, r);
+        int d = duckdb_value_is_null(&res, 3, r) ? 0 : duckdb_value_int32(&res, 3, r);
+        int b = duckdb_value_is_null(&res, 4, r) ? 0 : duckdb_value_int32(&res, 4, r);
+        int elo = duckdb_value_is_null(&res, 5, r) ? 0 : duckdb_value_int32(&res, 5, r);
+        int firstYr = duckdb_value_is_null(&res, 6, r) ? 0 : duckdb_value_int32(&res, 6, r);
+        int lastYr = duckdb_value_is_null(&res, 7, r) ? 0 : duckdb_value_int32(&res, 7, r);
+        int avgYr = duckdb_value_is_null(&res, 8, r) ? 0 : duckdb_value_int32(&res, 8, r);
+        MoveData md;
+        md.san = board.moveToSan(m);
+        md.localsan = board.moveToSan(m, true);
+        md.move = m;
+        md.results.update(WhiteWin, static_cast<size_t>(qMax(0, w)));
+        md.results.update(Draw, static_cast<size_t>(qMax(0, d)));
+        md.results.update(BlackWin, static_cast<size_t>(qMax(0, b)));
+        md.results.update(ResultUnknown, static_cast<size_t>(qMax(0, cnt - w - d - b)));
+        if (elo > 0)
+        {
+            md.rating.update(elo, static_cast<size_t>(qMax(1, cnt)));
+        }
+        if (firstYr > 0)
+        {
+            md.year.update(firstYr, 1);
+            md.lastYear.update(firstYr, 1);
+        }
+        if (lastYr > 0)
+        {
+            md.year.update(lastYr, 1);
+            md.lastYear.update(lastYr, 1);
+        }
+        if (avgYr > 0 && cnt > 2)
+        {
+            md.year.update(avgYr, static_cast<size_t>(cnt - 2));
+            md.lastYear.update(avgYr, static_cast<size_t>(cnt - 2));
+        }
+        moves.insert(m, md);
+        totalGames += static_cast<unsigned int>(cnt);
+    }
+    CachedMoveStats cached;
+    cached.moves = moves;
+    cached.totalGames = totalGames;
+    m_moveCache.insert(fen, cached);
+    duckdb_destroy_result(&res);
+    return totalGames;
 }
 
 QSet<GameId> DuckDbDatabase::searchPattern(const PatternQuery& query, volatile bool& breakFlag)
