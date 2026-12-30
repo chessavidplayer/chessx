@@ -330,6 +330,7 @@ protected:
     void slotSearchBoard();
     void slotSearchConsole();
     void slotDatabaseClassifyEco();
+    void slotDatabaseCompactDuckDb();
     /** Receives the signal of a search board operation started */
     void slotBoardSearchStarted();
     /** Receives the signal of a search board operation end */
