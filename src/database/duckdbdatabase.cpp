@@ -889,7 +889,6 @@ namespace
 QByteArray encodeAixMoveData(const GameX& game, int& outPlyCount)
 {
     QByteArray blob;
-    blob.append('\x01'); // En Croissant / aix Low compression header (2 bytes per move)
     GameX g = game;
     g.moveToStart();
     outPlyCount = 0;
@@ -919,13 +918,14 @@ QByteArray encodeAixMoveData(const GameX& game, int& outPlyCount)
         {
             b1 |= 0x40;
             PieceType pt = pieceType(m.promotedPiece());
-            int promoCode = (pt == Knight) ? 0 : (pt == Bishop) ? 1 : (pt == Rook) ? 2 : 3;
+            int promoCode = (pt == Queen) ? 0 : (pt == Rook) ? 1 : (pt == Bishop) ? 2 : 3;
             b2 |= static_cast<unsigned char>((promoCode & 0x03) << 6);
         }
 
         blob.append(static_cast<char>(b1));
         blob.append(static_cast<char>(b2));
     }
+    blob.append('\x00');
     return blob;
 }
 
