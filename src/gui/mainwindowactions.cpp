@@ -3058,16 +3058,6 @@ void MainWindow::AutoMoveAtEndOfGame()
     }
 }
 
-void MainWindow::slotSearchReset()
-{
-    if (databaseInfo() && databaseInfo()->filter())
-    {
-        databaseInfo()->filter()->setAll(1);
-    }
-    m_gameList->filterSetAll(1);
-    slotFilterChanged();
-}
-
 void MainWindow::slotFilterLoad(GameId index)
 {
     if(index != gameIndex())
@@ -4140,7 +4130,7 @@ void MainWindow::slotCloseTabWidget(int n)
     {
         QWidget* w = m_tabWidget->widget(n);
         BoardViewEx* view = qobject_cast<BoardViewEx*>(w);
-        if (view && view->dbIndex() && !QuerySaveDatabase(view->dbIndex()))
+        if (view && qobject_cast<DatabaseInfo*>(view->dbIndex()) && !QuerySaveDatabase(qobject_cast<DatabaseInfo*>(view->dbIndex())))
         {
             return;
         }
