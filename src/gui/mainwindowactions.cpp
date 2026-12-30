@@ -3568,8 +3568,9 @@ void MainWindow::copyFromDatabase(int preselect, QList<GameId> gameIndexList)
                 default:
                     break;
                 }
-                if (targetDb)
+                   if (targetDb)
                 {
+                    targetDb->database()->setModified(true);
                     targetDb->filter()->resize(targetDb->database()->count(), true);
                     QString msg = tr("Append %n game(s) from %1 to %2.", "", n).arg(database()->name(), targetDb->database()->name());
                     slotStatusMessage(msg);
