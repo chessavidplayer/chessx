@@ -886,86 +886,45 @@ bool DuckDbDatabase::classifyEco()
     
 namespace
 {
-int aixPieceRank(Piece p)
-{
-    PieceType pt = pieceType(p);
-    return pt == Pawn ? 0 : pt == Knight ? 1 : pt == Bishop ? 2 : pt == Rook ? 3 : pt == Queen ? 4 : 5;
-}
-
 QByteArray encodeAixMoveData(const GameX& game, int& outPlyCount)
 {
     QByteArray blob;
-    blob.append('\x00');
+    blob.append('\x01'); // En Croissant / aix Low compression header (2 bytes per move)
     GameX g = game;
     g.moveToStart();
     outPlyCount = 0;
 
-        while (!g.atLineEnd())
+    while (!g.atLineEnd())
     {
         BoardX b = g.board();
         g.forward();
-        Move played = g.move();
+        Move m = g.move();
         ++outPlyCount;
 
-        auto aixToSq = [](const Move& m) -> int {
-            if (m.isCastling())
-            {
-                if (m.to() == g1) return h1;
-                if (m.to() == c1) return a1;
-                if (m.to() == g8) return h8;
-                if (m.to() == c8) return a8;
-            }
-            return static_cast<int>(m.to());
-        };
-
-        struct Cand { Move m; int pieceKey; int fromKey; int toKey; int promoKey; };
-        QVector<Cand> legalMoves;
-        for (int from = 0; from < 64; ++from)
+        int fromSq = static_cast<int>(m.from()) & 0x3F;
+        int toSq = static_cast<int>(m.to()) & 0x3F;
+        if (m.isCastling())
         {
-            Square fSq = static_cast<Square>(from);
-            Piece p = b.pieceAt(fSq);
-            if (p == Empty) continue;
-            if ((b.toMove() == White && p >= BlackKing) || (b.toMove() == Black && p <= WhitePawn)) continue;
-
-            for (int to = 0; to < 64; ++to)
-            {
-                Square tSq = static_cast<Square>(to);
-                Move m = b.prepareMove(fSq, tSq);
-                if (!m.isLegal()) continue;
-                if (m.isPromotion())
-                {
-                    const PieceType promos[4] = {Queen, Rook, Bishop, Knight};
-                    for (int pi = 0; pi < 4; ++pi)
-                    {
-                        Move pm = m;
-                        pm.setPromoted(promos[pi]);
-                        legalMoves.append({pm, aixPieceRank(p), from, aixToSq(pm), pi});
-                    }
-                }
-                else
-                {
-                    legalMoves.append({m, aixPieceRank(p), from, aixToSq(m), -1});
-                }
-            }
+            if (m.to() == g1) toSq = static_cast<int>(h1);
+            else if (m.to() == c1) toSq = static_cast<int>(a1);
+            else if (m.to() == g8) toSq = static_cast<int>(h8);
+            else if (m.to() == c8) toSq = static_cast<int>(a8);
         }
-        std::sort(legalMoves.begin(), legalMoves.end(), [](const Cand& a, const Cand& b) {
-            if (a.pieceKey != b.pieceKey) return a.pieceKey < b.pieceKey;
-            if (a.fromKey != b.fromKey) return a.fromKey < b.fromKey;
-            if (a.toKey != b.toKey) return a.toKey < b.toKey;
-            return a.promoKey < b.promoKey;
-        });
 
-        int idx = 0;
-        for (int i = 0; i < legalMoves.size(); ++i)
+        bool isCapture = (b.pieceAt(m.to()) != Empty) || m.isEnPassant();
+        unsigned char b1 = static_cast<unsigned char>(fromSq | (isCapture ? 0x80 : 0x00));
+        unsigned char b2 = static_cast<unsigned char>(toSq);
+
+        if (m.isPromotion())
         {
-            if (legalMoves[i].m.from() == played.from() && legalMoves[i].m.to() == played.to() &&
-                legalMoves[i].m.promotedPiece() == played.promotedPiece())
-            {
-                idx = i;
-                break;
-            }
+            b1 |= 0x40;
+            PieceType pt = pieceType(m.promotedPiece());
+            int promoCode = (pt == Knight) ? 0 : (pt == Bishop) ? 1 : (pt == Rook) ? 2 : 3;
+            b2 |= static_cast<unsigned char>((promoCode & 0x03) << 6);
         }
-        blob.append(static_cast<char>(idx & 0xFF));
+
+        blob.append(static_cast<char>(b1));
+        blob.append(static_cast<char>(b2));
     }
     return blob;
 }
@@ -982,27 +941,6 @@ QString toDuckDbBlobLiteral(const QByteArray& bytes)
     hex.append(QStringLiteral("'::BLOB"));
     return hex;
 }
-QString verifiedBlobSql(duckdb_database db, const QString& rawBlobSql)
-{
-    if (!db) return QStringLiteral("NULL");
-    duckdb_connection tmpConn = nullptr;
-    if (duckdb_connect(db, &tmpConn) == DuckDBError) return QStringLiteral("NULL");
-    QString extFile = QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("aixchess.duckdb_extension"));
-    if (!QFileInfo::exists(extFile)) extFile = QDir::current().filePath(QStringLiteral("aixchess.duckdb_extension"));
-    duckdb_result loadRes;
-    QString loadCmd = QFileInfo::exists(extFile)
-        ? QString("LOAD %1;").arg(sqlLiteral(QDir::toNativeSeparators(extFile)))
-        : QStringLiteral("LOAD aixchess;");
-    duckdb_query(tmpConn, loadCmd.toUtf8().constData(), &loadRes);
-    duckdb_destroy_result(&loadRes);
-    QString check = QString("SELECT next_move_at_fen(%1, '8/8/8/8/8/8/8/8 w - - 0 1', 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1');").arg(rawBlobSql);
-    duckdb_result res;
-    bool valid = (duckdb_query(tmpConn, check.toUtf8().constData(), &res) != DuckDBError);
-    duckdb_destroy_result(&res);
-    duckdb_disconnect(&tmpConn);
-    return valid ? rawBlobSql : QStringLiteral("NULL");
-}
-
 } // namespace
 
 bool DuckDbDatabase::remove(GameId gameId)
