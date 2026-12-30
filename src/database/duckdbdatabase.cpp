@@ -1079,7 +1079,7 @@ bool DuckDbDatabase::appendGame(const GameX& game)
         .arg(idSql, sqlLiteral(game.tag(TagNameWhite)), sqlLiteral(game.tag(TagNameBlack)),
              QString::number(game.tag(TagNameWhiteElo).toInt()), QString::number(game.tag(TagNameBlackElo).toInt()),
              sqlLiteral(game.tag(QStringLiteral("WhiteTitle"))), sqlLiteral(game.tag(QStringLiteral("BlackTitle"))),
-             sqlLiteral(game.tag(TagNameResult)), tsSql, sqlLiteral(game.tag(NameEvent)))
+             sqlLiteral(game.tag(TagNameResult)), tsSql, sqlLiteral(game.tag(TagNameEvent)))
         .arg(sqlLiteral(game.tag(TagNameSite)), sqlLiteral(game.tag(TagNameRound)),
              QString::number(plyCount), game.tag(TagNameFEN).trimmed().isEmpty() ? QStringLiteral("NULL") : sqlLiteral(game.tag(TagNameFEN).trimmed()), sqlLiteral(eco), safeBlobSql);
     duckdb_result r;
