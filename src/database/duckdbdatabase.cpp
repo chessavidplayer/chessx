@@ -181,6 +181,7 @@ bool DuckDbDatabase::parseFile()
 {
     QMutexLocker locker(&m_connMutex);
     if (!m_conn) return false;
+    m_index.clear();
     m_index.init();
     m_gameDbIds.clear();
     m_dbIdToGameId.clear();
