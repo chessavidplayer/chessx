@@ -360,12 +360,25 @@ QString DuckDbDatabase::tagValue(GameId gameId, const QString& tag) const
 
 QString DuckDbDatabase::tagValue(GameId gameId, TagIndex tag) const
 {
-    QString name = m_index.tagName(tag);
-    if (!name.isEmpty())
+    switch (tag)
     {
-        return ensureGameHeaders(gameId).value(name);
+    case TagEvent:      return ensureGameHeaders(gameId).value(TagNameEvent);
+    case TagSite:       return ensureGameHeaders(gameId).value(TagNameSite);
+    case TagDate:       return ensureGameHeaders(gameId).value(TagNameDate);
+    case TagRound:      return ensureGameHeaders(gameId).value(TagNameRound);
+    case TagWhite:      return ensureGameHeaders(gameId).value(TagNameWhite);
+    case TagBlack:      return ensureGameHeaders(gameId).value(TagNameBlack);
+    case TagResult:     return ensureGameHeaders(gameId).value(TagNameResult);
+    case TagWhiteElo:   return ensureGameHeaders(gameId).value(TagNameWhiteElo);
+    case TagBlackElo:   return ensureGameHeaders(gameId).value(TagNameBlackElo);
+    case TagECO:        return ensureGameHeaders(gameId).value(TagNameECO);
+    case TagPlyCount:   return ensureGameHeaders(gameId).value(TagNamePlyCount);
+    case TagLength:     return ensureGameHeaders(gameId).value(TagNameLength);
+    case TagFEN:        return ensureGameHeaders(gameId).value(TagNameFEN);
+    case TagWhiteTitle: return ensureGameHeaders(gameId).value(QStringLiteral("WhiteTitle"));
+    case TagBlackTitle: return ensureGameHeaders(gameId).value(QStringLiteral("BlackTitle"));
+    default:            return Database::tagValue(gameId, tag);
     }
-    return Database::tagValue(gameId, tag);
 }
 
 void DuckDbDatabase::loadGameHeaders(GameId gameId, GameX& game) const
