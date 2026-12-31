@@ -4674,6 +4674,7 @@ void MainWindow::slotDatabaseClassifyEco()
             m_gameList->setFilter(nullptr);
             m_gameList->setFilter(databaseInfo()->filter());
             slotFilterChanged();
+			slotSearchTree();
 
             MessageDialog::information(tr("Deleted games permanently removed from DuckDB database."));
         }
