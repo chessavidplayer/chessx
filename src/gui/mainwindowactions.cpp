@@ -3557,7 +3557,7 @@ void MainWindow::copyFromDatabase(int preselect, QList<GameId> gameIndexList)
                     targetDb->filter()->resize(targetDb->database()->count(), true);
                     if (n > 0 && targetDb->database()->count() > 0)
                     {
-                        targetDb->setIndex(targetDb->database()->count() - 1);
+                        targetDb->loadGame(targetDb->database()->count() - 1);
                     }
                     if (targetDb == databaseInfo())
                     {
