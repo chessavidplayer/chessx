@@ -3551,16 +3551,20 @@ void MainWindow::copyFromDatabase(int preselect, QList<GameId> gameIndexList)
                         break;
                     }
                 }
-                if (targetDb)
+                                if (targetDb)
                 {
                     targetDb->database()->setModified(true);
                     targetDb->filter()->resize(targetDb->database()->count(), true);
+                    if (n > 0 && targetDb->database()->count() > 0)
+                    {
+                        targetDb->setIndex(targetDb->database()->count() - 1);
+                    }
                     if (targetDb == databaseInfo())
-               {
-                    m_gameList->setFilter(nullptr);
-                    m_gameList->setFilter(targetDb->filter());
-                    slotFilterChanged();
-               }
+                    {
+                        m_gameList->setFilter(nullptr);
+                        m_gameList->setFilter(targetDb->filter());
+                        slotFilterChanged();
+                    }
 
                     slotSearchTree();
                     QString msg = tr("Append %n game(s) from %1 to %2.", "", n).arg(database()->name(), targetDb->database()->name());
